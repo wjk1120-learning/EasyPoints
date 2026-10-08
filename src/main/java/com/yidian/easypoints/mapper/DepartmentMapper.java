@@ -1,0 +1,22 @@
+package com.yidian.easypoints.mapper;
+
+import com.yidian.easypoints.common.pojo.entity.DepartmentEntity;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.Collection;
+import java.util.List;
+
+// 部门（departments）Mapper
+@Mapper
+public interface DepartmentMapper {
+
+    // 按主键查询部门
+    DepartmentEntity selectById(@Param("id") Long id);
+
+    // 按主键批量查询部门（列表展示名称富化用）
+    List<DepartmentEntity> selectByIds(@Param("ids") Collection<Long> ids);
+
+    // 返回集合中真实存在的部门 ID 子集（通讯录同步前校验 departmentId 是否存在）
+    List<Long> selectExistingIds(@Param("ids") Collection<Long> ids);
+}

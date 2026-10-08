@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.RefreshTokenMapper">
+
+    <!--  新增刷新令牌（明文不入库，只存 SHA-256 哈希）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.auth.pojo.entity.RefreshTokenEntity">
+        insert into refresh_tokens (family_id, subject_type, subject_id, token_hash, access_jti, expires_at, created_ip)
+        values (#{familyId}, #{subjectType}, #{subjectId}, #{tokenHash}, #{accessJti}, #{expiresAt}, #{createdIp})
+    </insert>
+
+    <!--  按令牌哈希查询（刷新校验唯一入口）  -->
+    <select id="selectByTokenHash" resultType="com.yidian.easypoints.auth.pojo.entity.RefreshTokenEntity">
+        select id, family_id, subject_type, subject_id, token_hash, access_jti, expires_at,
+               replaced_at, revoked_at, created_ip, created_at
+        from refresh_tokens
+        where token_hash = #{tokenHash}
+    </select>
+
+    <!--  标记已被旋转替代（条件更新：仅 replaced_at 为空时生效，返回 0 表示并发重用）  -->
+    <update id="markReplaced">
+        update refresh_tokens
+        set replaced_at = #{replacedAt}
+        where id = #{id} and replaced_at is null
+    </update>
+
+    <!--  撤销单条令牌（仅未撤销时生效）  -->
+    <update id="revokeById">
+        update refresh_tokens
+        set revoked_at = #{revokedAt}
+        where id = #{id} and revoked_at is null
+    </update>
+
+    <!--  撤销整个会话族（登出撤族/泄露检测）  -->
+    <update id="revokeByFamilyId">
+        update refresh_tokens
+        set revoked_at = #{revokedAt}
+        where family_id = #{familyId} and revoked_at is null
+    </update>
+
+    <!--  按主体撤销全部会话族（改密/离职联动）  -->
+    <update id="revokeBySubject">
+        update refresh_tokens
+        set revoked_at = #{revokedAt}
+        where subject_type = #{subjectType} and subject_id = #{subjectId} and revoked_at is null
+    </update>
+
+    <!--  查询会话族当前活跃的 access jti（撤族拉黑用）  -->
+    <select id="selectActiveAccessJtisByFamilyId" resultType="string">
+        select access_jti
+        from refresh_tokens
+        where family_id = #{familyId} and revoked_at is null and access_jti is not null
+    </select>
+
+    <!--  查询主体全部会话族当前活跃的 access jti（改密/离职拉黑用）  -->
+    <select id="selectActiveAccessJtisBySubject" resultType="string">
+        select access_jti
+        from refresh_tokens
+        where subject_type = #{subjectType} and subject_id = #{subjectId}
+          and revoked_at is null and access_jti is not null
+    </select>
+
+    <!--  清理过期/已撤销行（每日定时；全库唯一允许物理 DELETE 的表）  -->
+    <delete id="deleteExpiredAndRevoked">
+        delete from refresh_tokens
+        where expires_at &lt; #{cutoff} or revoked_at &lt; #{cutoff}
+    </delete>
+
+</mapper>

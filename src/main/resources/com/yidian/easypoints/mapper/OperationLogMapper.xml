@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.OperationLogMapper">
+
+    <!--  新增操作日志（append-only，无 update/delete 语句）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.system.pojo.entity.OperationLogEntity">
+        insert into operation_logs (actor_id, action, payload)
+        values (#{actorId}, #{action}, #{payload})
+    </insert>
+
+    <!--  分页查询操作日志（id 倒序=创建倒序；action/actorId 可选筛选）  -->
+    <select id="selectPage" resultType="com.yidian.easypoints.system.pojo.entity.OperationLogEntity">
+        select id, actor_id, action, payload, created_at
+        from operation_logs
+        <where>
+            <if test="action != null and action != ''">and action = #{action}</if>
+            <if test="actorId != null and actorId != ''">and actor_id = #{actorId}</if>
+        </where>
+        order by id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计操作日志总数（同上条件）  -->
+    <select id="countPage" resultType="long">
+        select count(*)
+        from operation_logs
+        <where>
+            <if test="action != null and action != ''">and action = #{action}</if>
+            <if test="actorId != null and actorId != ''">and actor_id = #{actorId}</if>
+        </where>
+    </select>
+
+</mapper>

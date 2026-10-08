@@ -1,0 +1,80 @@
+# 易积分系统后端配置
+# 敏感配置绝不入库、不进 jar：dev 走本文件默认值或环境变量；
+# prod 真实值维护于 src/main/resources/application-prod.yaml（gitignored，且 pom 已排除
+# 出打包资源）——本地 prod 运行前复制到项目根、部署时放到 jar 同级目录，
+# Spring Boot 自动读取外部文件并覆盖本文件同名项。
+# 需要的环境变量清单（新增环境变量必须同步补进本清单）：
+#   API_PORT                       服务端口（默认 3000）
+#   MYSQL_HOST/PORT/USER/PASSWORD/DATABASE   数据库连接（默认 localhost:3306/easy_points）
+#   REDIS_HOST/PORT/PASSWORD       令牌黑名单/版本号、企微 token 缓存、防爆破计数（默认 localhost:6379）
+#   JWT_SECRET                     HS256 密钥（≥32 字节；prod 缺失或为默认值启动即失败）
+#   SPRING_PROFILES_ACTIVE         prod 时启用严格鉴权与密钥强校验（默认 dev）
+#   UPLOAD_DIR / UPLOAD_MAX_BYTES  上传目录/单文件大小上限（默认 ./uploads / 5242880）
+#   ENABLE_OUTBOX_WORKER           启动 outbox 定时派发（默认 false；多实例仅一台开启或依赖 Redis 锁互斥）
+#   OUTBOX_INTERVAL_MS / OUTBOX_BATCH_SIZE / OUTBOX_MAX_RETRIES / OUTBOX_PROCESSING_TIMEOUT_SEC
+#   WECOM_CORP_ID / WECOM_AGENT_ID / WECOM_CORP_SECRET   企微免登与真实消息
+#   WECOM_MOCK_FAIL               联调模拟派发失败（默认 false）
+#   CORS_ALLOWED_ORIGINS           跨域白名单（逗号分隔；空=同源部署不开跨域）
+server:
+  port: ${API_PORT:3000}
+
+spring:
+  application:
+    name: easy-points
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:easy_points}?useUnicode=true&characterEncoding=utf8mb4&serverTimezone=UTC
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+  data:
+    redis:
+      # 令牌黑名单/版本号、企微 access_token 缓存、防爆破计数（Lettuce 懒连接；未部署可启动，拦截器按端降级）
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 5s
+  servlet:
+    multipart:
+      # 上传大小双层限制：Spring 层超限抛 MaxUploadSizeExceededException（统一 413），业务层再做同值校验
+      max-file-size: ${UPLOAD_MAX_BYTES:5242880}
+      max-request-size: ${UPLOAD_MAX_BYTES:5242880}
+
+mybatis:
+  # XML 与 Mapper 接口同包路径（mapper），显式列名、禁止 select *
+  mapper-locations: classpath*:com/yidian/easypoints/mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+easypoints:
+  jwt:
+    # HS256 密钥（≥32 字节；只走环境变量，严禁入库/日志；prod 缺失或为开发默认值启动即失败）
+    # dev 默认值须 ≥32 字节：jjwt 的 hmacShaKeyFor 拒绝短密钥（WeakKeyException）
+    secret: ${JWT_SECRET:easypoints-dev-secret-0123456789abcdef}
+    # 双端 access 有效期（分钟）
+    access-ttl-minutes: 120
+    # refresh 有效期：管理端（小时）/ 员工端（天）
+    refresh-admin-ttl-hours: 12
+    refresh-employee-ttl-days: 30
+    # access 即时撤销的 Redis key 前缀（黑名单按 jti、版本号按主体）
+    blacklist-prefix: "easypoints:auth:blacklist:"
+    tokenver-prefix: "easypoints:auth:tokenver:"
+    # 登录防爆破：失败 N 次锁 M 分钟（Redis 计数；Redis 故障放行退化）
+    guard:
+      max-failures: 5
+      lock-minutes: 10
+  cors:
+    # 跨域白名单（逗号分隔）；空=同源部署（推荐：管理端静态资源与 API 同域 Nginx 代理）
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  upload:
+    dir: ${UPLOAD_DIR:./uploads}
+    max-bytes: ${UPLOAD_MAX_BYTES:5242880}
+  outbox:
+    worker-enabled: ${ENABLE_OUTBOX_WORKER:false}
+    interval-ms: ${OUTBOX_INTERVAL_MS:5000}
+    batch-size: ${OUTBOX_BATCH_SIZE:50}
+    max-retries: ${OUTBOX_MAX_RETRIES:3}
+    processing-timeout-sec: ${OUTBOX_PROCESSING_TIMEOUT_SEC:60}
+  wecom:
+    corp-id: ${WECOM_CORP_ID:}
+    agent-id: ${WECOM_AGENT_ID:}
+    corp-secret: ${WECOM_CORP_SECRET:}
+    mock-fail: ${WECOM_MOCK_FAIL:false}

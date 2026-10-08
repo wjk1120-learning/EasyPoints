@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.OrderMapper">
+
+    <!--  新增订单（礼品名/积分为下单快照）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.mall.pojo.entity.OrderEntity">
+        insert into orders (employee_id, gift_id, gift_name, points_cost, status, review_remark)
+        values (#{employeeId}, #{giftId}, #{giftName}, #{pointsCost}, #{status}, #{reviewRemark})
+    </insert>
+
+    <!--  按主键查询订单  -->
+    <select id="selectById" resultType="com.yidian.easypoints.mall.pojo.entity.OrderEntity">
+        select id, employee_id, gift_id, gift_name, points_cost, status, review_remark, created_at, updated_at
+        from orders
+        where id = #{id}
+    </select>
+
+    <!--  按主键锁行查询订单（审核状态流转事务内防重复退分）  -->
+    <select id="selectByIdForUpdate" resultType="com.yidian.easypoints.mall.pojo.entity.OrderEntity">
+        select id, employee_id, gift_id, gift_name, points_cost, status, review_remark, created_at, updated_at
+        from orders
+        where id = #{id}
+        for update
+    </select>
+
+    <!--  查询员工本人订单（创建倒序；status 可选单值筛选）  -->
+    <select id="selectByEmployee" resultType="com.yidian.easypoints.mall.pojo.entity.OrderEntity">
+        select id, employee_id, gift_id, gift_name, points_cost, status, review_remark, created_at, updated_at
+        from orders
+        where employee_id = #{employeeId}
+        <if test="status != null and status != ''">and status = #{status}</if>
+        order by created_at desc, id desc
+    </select>
+
+    <!--  分页查询管理端订单（状态/员工/createdAfter + 辖内裁剪，创建倒序；行带员工名）  -->
+    <select id="selectPage" parameterType="com.yidian.easypoints.mall.pojo.dto.OrderAdminQuery"
+            resultType="com.yidian.easypoints.mall.pojo.vo.OrderVo">
+        select o.id, o.employee_id, o.gift_id, o.gift_name, o.points_cost, o.status, o.review_remark,
+               o.created_at, o.updated_at, e.name as employee_name
+        from orders o
+        join employees e on e.id = o.employee_id
+        <where>
+            <if test="status != null and status != ''">and o.status = #{status}</if>
+            <if test="employeeId != null">and o.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and o.created_at &gt; #{createdAfter}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by o.created_at desc, o.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计管理端订单总数（同 selectPage 条件）  -->
+    <select id="countPage" parameterType="com.yidian.easypoints.mall.pojo.dto.OrderAdminQuery" resultType="long">
+        select count(*)
+        from orders o
+        join employees e on e.id = o.employee_id
+        <where>
+            <if test="status != null and status != ''">and o.status = #{status}</if>
+            <if test="employeeId != null">and o.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and o.created_at &gt; #{createdAfter}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+    </select>
+
+    <!--  更新订单状态与审核备注（状态机流转）  -->
+    <update id="updateStatus">
+        update orders
+        set status = #{status}, review_remark = #{reviewRemark}
+        where id = #{id}
+    </update>
+
+    <!--  统计员工对某礼品的有效订单数（排除驳回/取消；单人限兑校验）  -->
+    <select id="countActiveByEmployeeAndGift" resultType="int">
+        select count(*)
+        from orders
+        where employee_id = #{employeeId}
+          and gift_id = #{giftId}
+          and status not in ('rejected', 'cancelled')
+    </select>
+
+    <!--  统计待审核订单数（审核中心待办；deptIds 辖内裁剪）  -->
+    <select id="countPendingReview" resultType="long">
+        select count(*)
+        from orders o
+        join employees e on e.id = o.employee_id
+        where o.status = 'pending_review'
+        <if test="deptIds != null">
+            and e.department_id in
+            <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+        </if>
+    </select>
+
+    <!--  查询订单导出全量行（xlsx，辖内裁剪，创建倒序）  -->
+    <select id="selectExportRows" resultType="com.yidian.easypoints.mall.pojo.vo.OrderVo">
+        select o.id, o.employee_id, o.gift_id, o.gift_name, o.points_cost, o.status, o.review_remark,
+               o.created_at, o.updated_at, e.name as employee_name
+        from orders o
+        join employees e on e.id = o.employee_id
+        <where>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by o.created_at desc, o.id desc
+    </select>
+
+</mapper>

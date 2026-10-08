@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.VoteMapper">
+
+    <!--  新增投票（选项/参与人由专用 Mapper 批量写入）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.vote.pojo.entity.VoteEntity">
+        insert into votes (title, description, vote_type, biz_type, biz_id, start_at, end_at, created_by)
+        values (#{title}, #{description}, #{voteType}, #{bizType}, #{bizId}, #{startAt}, #{endAt}, #{createdBy})
+    </insert>
+
+    <!--  按主键查询投票  -->
+    <select id="selectById" resultType="com.yidian.easypoints.vote.pojo.entity.VoteEntity">
+        select id, title, description, vote_type, biz_type, biz_id, start_at, end_at, closed_at, notified_at, created_by, created_at, updated_at
+        from votes
+        where id = #{id}
+    </select>
+
+    <!--  修改投票（动态更新标题/描述/起止时间；vote_type 不可改由服务层校验）  -->
+    <update id="update" parameterType="com.yidian.easypoints.vote.pojo.entity.VoteEntity">
+        update votes
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="description != null">description = #{description},</if>
+            start_at = #{startAt},
+            end_at = #{endAt},
+        </set>
+        where id = #{id}
+    </update>
+
+    <!--  手动关闭投票（置 closed_at）  -->
+    <update id="updateClosedAt">
+        update votes
+        set closed_at = #{closedAt}
+        where id = #{id}
+    </update>
+
+    <!--  回填到点通知标记（防重复推送）  -->
+    <update id="updateNotifiedAt">
+        update votes
+        set notified_at = #{notifiedAt}
+        where id = #{id}
+    </update>
+
+    <!--  分页查询管理端投票（keyword/派生状态筛选，创建倒序；参与数/提交数为子查询聚合）  -->
+    <select id="selectPageAdmin" parameterType="com.yidian.easypoints.vote.pojo.dto.VoteAdminQuery"
+            resultType="com.yidian.easypoints.vote.pojo.vo.VoteListItemVo">
+        select v.id, v.title, v.description, v.vote_type, v.biz_type, v.biz_id, v.start_at, v.end_at, v.closed_at,
+               v.created_by, v.created_at,
+               (select count(*) from vote_participants vp where vp.vote_id = v.id) as participant_count,
+               (select count(*) from vote_submissions vs where vs.vote_id = v.id) as submitted_count
+        from votes v
+        <where>
+            <if test="keyword != null and keyword != ''">and v.title like concat('%', #{keyword}, '%')</if>
+            <choose>
+                <when test="derivedStatus == 'pending'">
+                    and #{now} &lt; v.start_at and v.closed_at is null
+                </when>
+                <when test="derivedStatus == 'active'">
+                    and v.start_at &lt;= #{now} and #{now} &lt; v.end_at and v.closed_at is null
+                </when>
+                <when test="derivedStatus == 'closed'">
+                    and (#{now} &gt;= v.end_at or v.closed_at is not null)
+                </when>
+            </choose>
+        </where>
+        order by v.created_at desc, v.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计管理端投票总数（同上条件）  -->
+    <select id="countPageAdmin" parameterType="com.yidian.easypoints.vote.pojo.dto.VoteAdminQuery" resultType="long">
+        select count(*)
+        from votes v
+        <where>
+            <if test="keyword != null and keyword != ''">and v.title like concat('%', #{keyword}, '%')</if>
+            <choose>
+                <when test="derivedStatus == 'pending'">
+                    and #{now} &lt; v.start_at and v.closed_at is null
+                </when>
+                <when test="derivedStatus == 'active'">
+                    and v.start_at &lt;= #{now} and #{now} &lt; v.end_at and v.closed_at is null
+                </when>
+                <when test="derivedStatus == 'closed'">
+                    and (#{now} &gt;= v.end_at or v.closed_at is not null)
+                </when>
+            </choose>
+        </where>
+    </select>
+
+    <!--  查询到点待通知投票（start_at<=now 且未通知且未关闭，限量批处理）  -->
+    <select id="selectNotifyCandidates" resultType="com.yidian.easypoints.vote.pojo.entity.VoteEntity">
+        select id, title, description, vote_type, biz_type, biz_id, start_at, end_at, closed_at, notified_at, created_by, created_at, updated_at
+        from votes
+        where start_at &lt;= #{now} and notified_at is null and closed_at is null
+        order by id asc
+        limit #{limit}
+    </select>
+
+</mapper>

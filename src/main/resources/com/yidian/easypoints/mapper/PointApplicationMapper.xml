@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.PointApplicationMapper">
+
+    <!--  新增积分申请（幂等锁防双击产生重复 pending）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.application.pojo.entity.PointApplicationEntity">
+        insert into point_applications (employee_id, points, description, evidence_images, status)
+        values (#{employeeId}, #{points}, #{description}, #{evidenceImages}, #{status})
+    </insert>
+
+    <!--  按主键查询申请  -->
+    <select id="selectById" resultType="com.yidian.easypoints.application.pojo.entity.PointApplicationEntity">
+        select id, employee_id, points, description, evidence_images, status, review_remark, reviewer_id, reviewed_at, created_at, updated_at
+        from point_applications
+        where id = #{id}
+    </select>
+
+    <!--  按主键锁行查询申请（审核事务内防重复入账）  -->
+    <select id="selectByIdForUpdate" resultType="com.yidian.easypoints.application.pojo.entity.PointApplicationEntity">
+        select id, employee_id, points, description, evidence_images, status, review_remark, reviewer_id, reviewed_at, created_at, updated_at
+        from point_applications
+        where id = #{id}
+        for update
+    </select>
+
+    <!--  写入审核结果（状态 + 备注 + 审核人 + 审核时间）  -->
+    <update id="updateReview">
+        update point_applications
+        set status = #{status}, review_remark = #{reviewRemark}, reviewer_id = #{reviewerId}, reviewed_at = #{reviewedAt}
+        where id = #{id}
+    </update>
+
+    <!--  分页查询员工"我的申请"（创建倒序；status 可选）  -->
+    <select id="selectByEmployeePage" resultType="com.yidian.easypoints.application.pojo.entity.PointApplicationEntity">
+        select id, employee_id, points, description, evidence_images, status, review_remark, reviewer_id, reviewed_at, created_at, updated_at
+        from point_applications
+        where employee_id = #{employeeId}
+        <if test="status != null and status != ''">and status = #{status}</if>
+        order by created_at desc, id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计员工"我的申请"总数（同上条件）  -->
+    <select id="countByEmployee" resultType="long">
+        select count(*)
+        from point_applications
+        where employee_id = #{employeeId}
+        <if test="status != null and status != ''">and status = #{status}</if>
+    </select>
+
+    <!--  分页查询管理端申请（状态/员工/createdAfter + 辖内裁剪，创建倒序；行带员工名）  -->
+    <select id="selectPageAdmin" parameterType="com.yidian.easypoints.application.pojo.dto.ApplicationAdminQuery"
+            resultType="com.yidian.easypoints.application.pojo.vo.ApplicationVo">
+        select pa.id, pa.employee_id, pa.points, pa.description, pa.evidence_images, pa.status, pa.review_remark,
+               pa.reviewer_id, pa.reviewed_at, pa.created_at, pa.updated_at, e.name as employee_name
+        from point_applications pa
+        join employees e on e.id = pa.employee_id
+        <where>
+            <if test="status != null and status != ''">and pa.status = #{status}</if>
+            <if test="employeeId != null">and pa.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and pa.created_at &gt; #{createdAfter}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by pa.created_at desc, pa.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计管理端申请总数（同 selectPageAdmin 条件）  -->
+    <select id="countPageAdmin" parameterType="com.yidian.easypoints.application.pojo.dto.ApplicationAdminQuery" resultType="long">
+        select count(*)
+        from point_applications pa
+        join employees e on e.id = pa.employee_id
+        <where>
+            <if test="status != null and status != ''">and pa.status = #{status}</if>
+            <if test="employeeId != null">and pa.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and pa.created_at &gt; #{createdAfter}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+    </select>
+
+    <!--  统计待审核申请数（审核中心待办；deptIds 辖内裁剪）  -->
+    <select id="countPending" resultType="long">
+        select count(*)
+        from point_applications pa
+        join employees e on e.id = pa.employee_id
+        where pa.status = 'pending'
+        <if test="deptIds != null">
+            and e.department_id in
+            <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+        </if>
+    </select>
+
+</mapper>

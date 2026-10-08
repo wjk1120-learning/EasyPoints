@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.GiftMapper">
+
+    <!--  新增礼品（主键回填）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
+        insert into gifts (name, points_cost, stock, status, limit_per_user, cover_image_url)
+        values (#{name}, #{pointsCost}, #{stock}, #{status}, #{limitPerUser}, #{coverImageUrl})
+    </insert>
+
+    <!--  修改礼品（动态更新非空传入字段；id 不可改）  -->
+    <update id="update" parameterType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
+        update gifts
+        <set>
+            <if test="name != null">name = #{name},</if>
+            <if test="pointsCost != null">points_cost = #{pointsCost},</if>
+            <if test="stock != null">stock = #{stock},</if>
+            <if test="status != null">status = #{status},</if>
+            limit_per_user = #{limitPerUser},
+        </set>
+        where id = #{id}
+    </update>
+
+    <!--  修改礼品上下架状态  -->
+    <update id="updateStatus">
+        update gifts
+        set status = #{status}
+        where id = #{id}
+    </update>
+
+    <!--  更新礼品封面 URL  -->
+    <update id="updateCoverUrl">
+        update gifts
+        set cover_image_url = #{coverImageUrl}
+        where id = #{id}
+    </update>
+
+    <!--  按主键查询礼品  -->
+    <select id="selectById" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
+        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
+        from gifts
+        where id = #{id}
+    </select>
+
+    <!--  按主键锁行查询礼品（下单/退分事务内防超兑、防并发回补）  -->
+    <select id="selectByIdForUpdate" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
+        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
+        from gifts
+        where id = #{id}
+        for update
+    </select>
+
+    <!--  更新礼品库存（锁行后的绝对值覆盖；仅下单/退分事务内调用）  -->
+    <update id="updateStock">
+        update gifts
+        set stock = #{stock}
+        where id = #{id}
+    </update>
+
+    <!--  查询全部礼品（管理端全量含 inactive）  -->
+    <select id="selectAll" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
+        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
+        from gifts
+        order by id asc
+    </select>
+
+    <!--  查询上架礼品（员工端仅 status=active；库存 0 由前端置灰）  -->
+    <select id="selectActive" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
+        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
+        from gifts
+        where status = 'active'
+        order by id asc
+    </select>
+
+    <!--  统计礼品总数（dashboard 全局口径）  -->
+    <select id="countAll" resultType="long">
+        select count(*)
+        from gifts
+    </select>
+
+</mapper>

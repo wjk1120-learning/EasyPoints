@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.VoteOptionMapper">
+
+    <!--  批量新增选项（编辑场景=先删后整体重建；主键回填）  -->
+    <insert id="insertBatch">
+        insert into vote_options (vote_id, content, sort) values
+        <foreach collection="list" item="item" separator=",">(#{item.voteId}, #{item.content}, #{item.sort})</foreach>
+    </insert>
+
+    <!--  查询投票选项（sort 升序、id 升序稳定排列）  -->
+    <select id="selectByVoteId" resultType="com.yidian.easypoints.vote.pojo.entity.VoteOptionEntity">
+        select id, vote_id, content, sort, created_at
+        from vote_options
+        where vote_id = #{voteId}
+        order by sort asc, id asc
+    </select>
+
+    <!--  删除投票全部选项（仅未开始编辑场景调用，全库唯一物理 DELETE 业务例外）  -->
+    <delete id="deleteByVoteId">
+        delete from vote_options
+        where vote_id = #{voteId}
+    </delete>
+
+    <!--  统计投票选项数（创建/编辑校验 ≥2）  -->
+    <select id="countByVoteId" resultType="long">
+        select count(*)
+        from vote_options
+        where vote_id = #{voteId}
+    </select>
+
+    <!--  统计属于该投票且 ID 在给定集合中的选项数（提交校验：选项均属该投票）  -->
+    <select id="countByIdsInVote" resultType="long">
+        select count(*)
+        from vote_options
+        where vote_id = #{voteId}
+          and id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+</mapper>

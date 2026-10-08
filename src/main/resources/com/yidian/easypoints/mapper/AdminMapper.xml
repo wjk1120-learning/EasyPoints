@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.AdminMapper">
+
+    <!--  按用户名查询管理员（登录）  -->
+    <select id="selectByUsername" resultType="com.yidian.easypoints.auth.pojo.entity.AdminEntity">
+        select id, username, password_hash, name, role, created_at
+        from admins
+        where username = #{username}
+    </select>
+
+    <!--  按主键查询管理员（令牌身份回查）  -->
+    <select id="selectById" resultType="com.yidian.easypoints.auth.pojo.entity.AdminEntity">
+        select id, username, password_hash, name, role, created_at
+        from admins
+        where id = #{id}
+    </select>
+
+    <!--  按主键批量查询管理员（日志富化用）  -->
+    <select id="selectByIds" resultType="com.yidian.easypoints.auth.pojo.entity.AdminEntity">
+        select id, username, password_hash, name, role, created_at
+        from admins
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+</mapper>

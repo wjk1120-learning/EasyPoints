@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.MessageOutboxMapper">
+
+    <!--  新增消息（各业务动作同事务入队）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity">
+        insert into message_outbox (employee_id, type, payload, status, retry_count)
+        values (#{employeeId}, #{type}, #{payload}, #{status}, #{retryCount})
+    </insert>
+
+    <!--  按主键查询消息  -->
+    <select id="selectById" resultType="com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity">
+        select id, employee_id, type, payload, status, retry_count, read_at, created_at, updated_at
+        from message_outbox
+        where id = #{id}
+    </select>
+
+    <!--  按主键批量查询消息（派发批次读取 payload）  -->
+    <select id="selectByIds" resultType="com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity">
+        select id, employee_id, type, payload, status, retry_count, read_at, created_at, updated_at
+        from message_outbox
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!--  分页查询员工消息（id 倒序；列表展示含 failed，unreadOnly 时排除 failed 且未读）  -->
+    <select id="selectByEmployeePage" resultType="com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity">
+        select id, employee_id, type, payload, status, retry_count, read_at, created_at, updated_at
+        from message_outbox
+        where employee_id = #{employeeId}
+        <if test="unreadOnly">and read_at is null and status != 'failed'</if>
+        order by id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计员工消息总数（同上条件）  -->
+    <select id="countByEmployee" resultType="long">
+        select count(*)
+        from message_outbox
+        where employee_id = #{employeeId}
+        <if test="unreadOnly">and read_at is null and status != 'failed'</if>
+    </select>
+
+    <!--  统计员工未读数（read_at IS NULL 且 status<>failed）  -->
+    <select id="countUnread" resultType="long">
+        select count(*)
+        from message_outbox
+        where employee_id = #{employeeId} and read_at is null and status != 'failed'
+    </select>
+
+    <!--  标记单条已读（仅本人且未读时生效，返回 0 视为消息不存在）  -->
+    <update id="markRead">
+        update message_outbox
+        set read_at = #{readAt}
+        where id = #{id} and employee_id = #{employeeId} and read_at is null
+    </update>
+
+    <!--  标记全部已读（返回更新条数；failed 不计入未读口径）  -->
+    <update id="markAllRead">
+        update message_outbox
+        set read_at = #{readAt}
+        where employee_id = #{employeeId} and read_at is null and status != 'failed'
+    </update>
+
+    <!--  回收超时 processing 行（updated_at < cutoff → pending；worker 每轮先执行）  -->
+    <update id="updateRecoverTimeouts">
+        update message_outbox
+        set status = 'pending'
+        where status = 'processing' and updated_at &lt; #{cutoff}
+    </update>
+
+    <!--  认领待派发行（FOR UPDATE SKIP LOCKED：多实例/多线程下已被他人锁定的行直接跳过，须在事务内调用）  -->
+    <select id="selectClaimableIds" resultType="long">
+        select id
+        from message_outbox
+        where status = 'pending' and retry_count &lt; #{maxRetries}
+        order by id asc
+        limit #{limit}
+        for update skip locked
+    </select>
+
+    <!--  批量置为 processing（认领标记）  -->
+    <update id="updateStatusProcessing">
+        update message_outbox
+        set status = 'processing'
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <!--  派发成功（置 mock_sent；真实企微接入后语义不变）  -->
+    <update id="updateDispatchSuccess">
+        update message_outbox
+        set status = 'mock_sent'
+        where id = #{id}
+    </update>
+
+    <!--  派发失败（retry_count+1，达上限置 failed；status 赋值在前读取的是递增前的旧值，字段顺序不可调换）  -->
+    <update id="updateDispatchFailure">
+        update message_outbox
+        set status = if(retry_count + 1 &gt;= #{maxRetries}, 'failed', 'pending'),
+            retry_count = retry_count + 1
+        where id = #{id}
+    </update>
+
+    <!--  人工重试单条（failed → pending）  -->
+    <update id="updateRetryOne">
+        update message_outbox
+        set status = 'pending'
+        where id = #{id}
+    </update>
+
+    <!--  批量重试 failed（可选 type/employeeId 过滤；deptIds 辖内裁剪）  -->
+    <update id="updateRetryFailed">
+        update message_outbox
+        set status = 'pending'
+        where status = 'failed'
+        <if test="type != null and type != ''">and type = #{type}</if>
+        <if test="employeeId != null">and employee_id = #{employeeId}</if>
+        <if test="deptIds != null">
+            and exists (
+                select 1 from employees e
+                where e.id = message_outbox.employee_id
+                  and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            )
+        </if>
+    </update>
+
+    <!--  分页查询管理端 outbox（状态/类型/员工筛选 + 辖内裁剪，id 倒序）  -->
+    <select id="selectPageAdmin" parameterType="com.yidian.easypoints.notification.pojo.dto.OutboxAdminQuery"
+            resultType="com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity">
+        select m.id, m.employee_id, m.type, m.payload, m.status, m.retry_count, m.read_at, m.created_at, m.updated_at
+        from message_outbox m
+        join employees e on e.id = m.employee_id
+        <where>
+            <if test="status != null and status != ''">and m.status = #{status}</if>
+            <if test="type != null and type != ''">and m.type = #{type}</if>
+            <if test="employeeId != null">and m.employee_id = #{employeeId}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by m.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计管理端 outbox 总数（同上条件）  -->
+    <select id="countPageAdmin" parameterType="com.yidian.easypoints.notification.pojo.dto.OutboxAdminQuery" resultType="long">
+        select count(*)
+        from message_outbox m
+        join employees e on e.id = m.employee_id
+        <where>
+            <if test="status != null and status != ''">and m.status = #{status}</if>
+            <if test="type != null and type != ''">and m.type = #{type}</if>
+            <if test="employeeId != null">and m.employee_id = #{employeeId}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+    </select>
+
+    <!--  按类型聚合计数（meta 接口）  -->
+    <select id="selectTypeCounts" resultType="com.yidian.easypoints.notification.pojo.vo.OutboxTypeCountVo">
+        select type, count(*) as count
+        from message_outbox
+        group by type
+    </select>
+
+</mapper>

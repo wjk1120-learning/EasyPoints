@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.DepartmentMapper">
+
+    <!--  按主键查询部门  -->
+    <select id="selectById" resultType="com.yidian.easypoints.common.pojo.entity.DepartmentEntity">
+        select id, name, parent_id, created_at
+        from departments
+        where id = #{id}
+    </select>
+
+    <!--  按主键批量查询部门（列表展示名称富化用）  -->
+    <select id="selectByIds" resultType="com.yidian.easypoints.common.pojo.entity.DepartmentEntity">
+        select id, name, parent_id, created_at
+        from departments
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!--  返回集合中真实存在的部门 ID 子集（通讯录同步前校验）  -->
+    <select id="selectExistingIds" resultType="long">
+        select id
+        from departments
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+</mapper>

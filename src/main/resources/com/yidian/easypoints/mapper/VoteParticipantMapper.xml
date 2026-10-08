@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.VoteParticipantMapper">
+
+    <!--  批量新增参与人（创建/编辑时整体重建）  -->
+    <insert id="insertBatch">
+        insert into vote_participants (vote_id, employee_id) values
+        <foreach collection="list" item="item" separator=",">(#{item.voteId}, #{item.employeeId})</foreach>
+    </insert>
+
+    <!--  删除投票全部参与人（仅未开始编辑场景调用）  -->
+    <delete id="deleteByVoteId">
+        delete from vote_participants
+        where vote_id = #{voteId}
+    </delete>
+
+    <!--  查询投票参与员工 ID 列表（到点通知入队用）  -->
+    <select id="selectEmployeeIdsByVoteId" resultType="long">
+        select employee_id
+        from vote_participants
+        where vote_id = #{voteId}
+    </select>
+
+    <!--  统计参与人数  -->
+    <select id="countByVoteId" resultType="long">
+        select count(*)
+        from vote_participants
+        where vote_id = #{voteId}
+    </select>
+
+    <!--  判断员工是否为该投票参与人（读裁剪依据；1=是）  -->
+    <select id="countByVoteAndEmployee" resultType="int">
+        select count(*)
+        from vote_participants
+        where vote_id = #{voteId} and employee_id = #{employeeId}
+    </select>
+
+    <!--  分页查询员工"我的投票"（scope：pending=被勾选+未结束+未提交；history=已提交或已结束/关闭；创建倒序）  -->
+    <select id="selectPageByEmployee" resultType="com.yidian.easypoints.vote.pojo.vo.VoteListItemVo">
+        select v.id, v.title, v.description, v.vote_type, v.biz_type, v.biz_id, v.start_at, v.end_at, v.closed_at,
+               v.created_by, v.created_at,
+               (select count(*) from vote_participants vp2 where vp2.vote_id = v.id) as participant_count,
+               (select count(*) from vote_submissions vs2 where vs2.vote_id = v.id) as submitted_count,
+               exists(select 1 from vote_submissions vs3 where vs3.vote_id = v.id and vs3.employee_id = #{employeeId}) as submitted_by_me
+        from votes v
+        join vote_participants vp on vp.vote_id = v.id
+        where vp.employee_id = #{employeeId}
+        <choose>
+            <when test="scope == 'history'">
+                and (v.end_at &lt;= #{now} or v.closed_at is not null
+                     or exists(select 1 from vote_submissions vs4 where vs4.vote_id = v.id and vs4.employee_id = #{employeeId}))
+            </when>
+            <otherwise>
+                and v.end_at &gt; #{now} and v.closed_at is null
+                and not exists(select 1 from vote_submissions vs5 where vs5.vote_id = v.id and vs5.employee_id = #{employeeId})
+            </otherwise>
+        </choose>
+        order by v.created_at desc, v.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计员工"我的投票"总数（同上条件）  -->
+    <select id="countPageByEmployee" resultType="long">
+        select count(*)
+        from votes v
+        join vote_participants vp on vp.vote_id = v.id
+        where vp.employee_id = #{employeeId}
+        <choose>
+            <when test="scope == 'history'">
+                and (v.end_at &lt;= #{now} or v.closed_at is not null
+                     or exists(select 1 from vote_submissions vs4 where vs4.vote_id = v.id and vs4.employee_id = #{employeeId}))
+            </when>
+            <otherwise>
+                and v.end_at &gt; #{now} and v.closed_at is null
+                and not exists(select 1 from vote_submissions vs5 where vs5.vote_id = v.id and vs5.employee_id = #{employeeId})
+            </otherwise>
+        </choose>
+    </select>
+
+</mapper>

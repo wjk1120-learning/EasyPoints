@@ -1,0 +1,42 @@
+package com.yidian.easypoints.mapper;
+
+import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+
+// 礼品（gifts）Mapper
+@Mapper
+public interface GiftMapper {
+
+    // 新增礼品（主键回填）
+    int insert(GiftEntity entity);
+
+    // 修改礼品（动态更新非空传入字段；id 不可改）
+    int update(GiftEntity entity);
+
+    // 修改礼品上下架状态（active/inactive）
+    int updateStatus(@Param("id") Long id, @Param("status") String status);
+
+    // 更新礼品封面 URL（封面上传后）
+    int updateCoverUrl(@Param("id") Long id, @Param("coverImageUrl") String coverImageUrl);
+
+    // 按主键查询礼品
+    GiftEntity selectById(@Param("id") Long id);
+
+    // 按主键锁行查询礼品（下单/退分事务内防超兑、防并发回补）
+    GiftEntity selectByIdForUpdate(@Param("id") Long id);
+
+    // 更新礼品库存（锁行后的绝对值覆盖；仅下单/退分事务内调用）
+    int updateStock(@Param("id") Long id, @Param("stock") int stock);
+
+    // 查询全部礼品（管理端全量含 inactive，按 id 升序）
+    List<GiftEntity> selectAll();
+
+    // 查询上架礼品（员工端仅 status=active）
+    List<GiftEntity> selectActive();
+
+    // 统计礼品总数（dashboard giftCount，全局口径）
+    long countAll();
+}

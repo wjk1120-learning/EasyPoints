@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.VoteSubmissionMapper">
+
+    <!--  新增提交（uk_vs_vote_emp 冲突由服务层捕获转 400；append-only 无 update/delete）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.vote.pojo.entity.VoteSubmissionEntity">
+        insert into vote_submissions (vote_id, employee_id, option_ids, submitted_at)
+        values (#{voteId}, #{employeeId}, #{optionIds}, #{submittedAt})
+    </insert>
+
+    <!--  查询本人在该投票的提交（详情展示"当时选择"）  -->
+    <select id="selectByVoteAndEmployee" resultType="com.yidian.easypoints.vote.pojo.entity.VoteSubmissionEntity">
+        select id, vote_id, employee_id, option_ids, submitted_at
+        from vote_submissions
+        where vote_id = #{voteId} and employee_id = #{employeeId}
+    </select>
+
+    <!--  统计该投票已提交人数  -->
+    <select id="countByVoteId" resultType="long">
+        select count(*)
+        from vote_submissions
+        where vote_id = #{voteId}
+    </select>
+
+    <!--  按选项聚合计数（JSON_TABLE 展开多选 option_ids 后 GROUP BY，统计口径在 SQL 完成）  -->
+    <select id="countOptionByVoteId" resultType="com.yidian.easypoints.vote.pojo.vo.VoteOptionCountVo">
+        select jt.option_id as optionId, count(*) as count
+        from vote_submissions vs,
+             json_table(vs.option_ids, '$[*]' columns (option_id bigint path '$')) jt
+        where vs.vote_id = #{voteId}
+        group by jt.option_id
+    </select>
+
+    <!--  查询按人提交明细（join employees 带姓名，提交时间倒序）  -->
+    <select id="selectDetailsByVoteId" resultType="com.yidian.easypoints.vote.pojo.vo.VoteSubmissionDetailVo">
+        select vs.employee_id, e.name as employee_name, vs.option_ids, vs.submitted_at
+        from vote_submissions vs
+        join employees e on e.id = vs.employee_id
+        where vs.vote_id = #{voteId}
+        order by vs.submitted_at desc, vs.id desc
+    </select>
+
+</mapper>

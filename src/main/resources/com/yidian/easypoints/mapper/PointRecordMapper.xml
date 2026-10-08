@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.PointRecordMapper">
+
+    <!--  新增积分流水（台账唯一写入路径；append-only，无 update/delete 语句）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
+        insert into point_records (employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+                                   operator_id, operator_name, remark, reversal_of_id, occurred_at)
+        values (#{employeeId}, #{pointsDelta}, #{cumulativePointsDelta}, #{type}, #{sourceType}, #{sourceId},
+                #{operatorId}, #{operatorName}, #{remark}, #{reversalOfId}, #{occurredAt})
+    </insert>
+
+    <!--  按主键查询流水  -->
+    <select id="selectById" resultType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
+        select id, employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+               operator_id, operator_name, remark, reversal_of_id, occurred_at, created_at
+        from point_records
+        where id = #{id}
+    </select>
+
+    <!--  按主键批量查询流水（申诉列表附带 point_record 目标详情）  -->
+    <select id="selectByIds" resultType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
+        select id, employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+               operator_id, operator_name, remark, reversal_of_id, occurred_at, created_at
+        from point_records
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!--  查询员工积分明细（month/category 筛选，occurred_at 倒序；每条含完整 remark）  -->
+    <select id="selectByEmployee" parameterType="com.yidian.easypoints.point.pojo.dto.PointRecordQuery"
+            resultType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
+        select id, employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+               operator_id, operator_name, remark, reversal_of_id, occurred_at, created_at
+        from point_records
+        <where>
+            and employee_id = #{employeeId}
+            <if test="monthStart != null">and occurred_at &gt;= #{monthStart}</if>
+            <if test="monthEnd != null">and occurred_at &lt; #{monthEnd}</if>
+            <if test="direction != null and direction == 1">and points_delta &gt; 0</if>
+            <if test="direction != null and direction == -1">and points_delta &lt; 0</if>
+            <if test="manualOnly">and source_type = 'manual_adjustment'</if>
+        </where>
+        order by occurred_at desc, id desc
+    </select>
+
+    <!--  查询员工最近 N 条流水（首页 recentRecords）  -->
+    <select id="selectRecentByEmployee" resultType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
+        select id, employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+               operator_id, operator_name, remark, reversal_of_id, occurred_at, created_at
+        from point_records
+        where employee_id = #{employeeId}
+        order by occurred_at desc, id desc
+        limit #{limit}
+    </select>
+
+    <!--  统计员工当月实时积分净变动（首页 monthDelta；无流水返回 null 由调用方置 0）  -->
+    <select id="selectMonthDelta" resultType="java.lang.Integer">
+        select sum(points_delta)
+        from point_records
+        where employee_id = #{employeeId}
+          and occurred_at &gt;= #{monthStart}
+          and occurred_at &lt; #{monthEnd}
+    </select>
+
+    <!--  统计指向原流水的冲正流水数（>0 即已被冲正）  -->
+    <select id="countReversalOf" resultType="int">
+        select count(*)
+        from point_records
+        where reversal_of_id = #{originalId}
+    </select>
+
+    <!--  分页查询积分大厅（仅人工/绩效/冲正来源，occurred_at 倒序；join 带员工名）  -->
+    <select id="selectHallPage" parameterType="com.yidian.easypoints.point.pojo.dto.HallQuery"
+            resultType="com.yidian.easypoints.point.pojo.vo.HallItemVo">
+        select pr.id, pr.employee_id, e.name as employee_name, pr.points_delta, pr.remark,
+               pr.operator_name, pr.occurred_at, pr.source_type, pr.source_id
+        from point_records pr
+        join employees e on e.id = pr.employee_id
+        <where>
+            and pr.source_type in ('manual_adjustment', 'monthly_performance', 'reversal')
+            <if test="direction != null and direction == 1">and pr.points_delta &gt; 0</if>
+            <if test="direction != null and direction == -1">and pr.points_delta &lt; 0</if>
+            <if test="monthStart != null">and pr.occurred_at &gt;= #{monthStart}</if>
+            <if test="monthEnd != null">and pr.occurred_at &lt; #{monthEnd}</if>
+            <if test="keyword != null and keyword != ''">
+                and (pr.remark like concat('%', #{keyword}, '%') or e.name like concat('%', #{keyword}, '%'))
+            </if>
+        </where>
+        order by pr.occurred_at desc, pr.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计积分大厅总数（同 selectHallPage 条件）  -->
+    <select id="countHall" parameterType="com.yidian.easypoints.point.pojo.dto.HallQuery" resultType="long">
+        select count(*)
+        from point_records pr
+        join employees e on e.id = pr.employee_id
+        <where>
+            and pr.source_type in ('manual_adjustment', 'monthly_performance', 'reversal')
+            <if test="direction != null and direction == 1">and pr.points_delta &gt; 0</if>
+            <if test="direction != null and direction == -1">and pr.points_delta &lt; 0</if>
+            <if test="monthStart != null">and pr.occurred_at &gt;= #{monthStart}</if>
+            <if test="monthEnd != null">and pr.occurred_at &lt; #{monthEnd}</if>
+            <if test="keyword != null and keyword != ''">
+                and (pr.remark like concat('%', #{keyword}, '%') or e.name like concat('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </select>
+
+    <!--  统计积分大厅 since 游标之后的增量数（角标红点口径）  -->
+    <select id="countHallSince" resultType="long">
+        select count(*)
+        from point_records
+        where source_type in ('manual_adjustment', 'monthly_performance', 'reversal')
+        <if test="since != null">and occurred_at &gt; #{since}</if>
+    </select>
+
+    <!--  查询积分大厅最新一条业务发生时间（unread-count 的 latestOccurredAt）  -->
+    <select id="selectHallLatestOccurredAt" resultType="java.time.Instant">
+        select max(occurred_at)
+        from point_records
+        where source_type in ('manual_adjustment', 'monthly_performance', 'reversal')
+    </select>
+
+    <!--  分页查询管理端积分流水报表（join 带员工名/部门，occurred_at 倒序）  -->
+    <select id="selectAdminReportPage" parameterType="com.yidian.easypoints.point.pojo.dto.AdminReportQuery"
+            resultType="com.yidian.easypoints.point.pojo.vo.PointRecordReportVo">
+        select pr.id, pr.employee_id, pr.points_delta, pr.cumulative_points_delta, pr.type, pr.source_type,
+               pr.source_id, pr.operator_id, pr.operator_name, pr.remark, pr.reversal_of_id, pr.occurred_at,
+               pr.created_at, e.name as employee_name, e.department_id
+        from point_records pr
+        join employees e on e.id = pr.employee_id
+        <where>
+            <if test="monthStart != null">and pr.occurred_at &gt;= #{monthStart}</if>
+            <if test="monthEnd != null">and pr.occurred_at &lt; #{monthEnd}</if>
+            <if test="employeeId != null">and pr.employee_id = #{employeeId}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by pr.occurred_at desc, pr.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计管理端积分流水报表总数（同上条件）  -->
+    <select id="countAdminReport" parameterType="com.yidian.easypoints.point.pojo.dto.AdminReportQuery" resultType="long">
+        select count(*)
+        from point_records pr
+        join employees e on e.id = pr.employee_id
+        <where>
+            <if test="monthStart != null">and pr.occurred_at &gt;= #{monthStart}</if>
+            <if test="monthEnd != null">and pr.occurred_at &lt; #{monthEnd}</if>
+            <if test="employeeId != null">and pr.employee_id = #{employeeId}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+    </select>
+
+    <!--  查询管理端积分流水报表全量行（xlsx 导出，不分页）  -->
+    <select id="selectAdminReportAll" parameterType="com.yidian.easypoints.point.pojo.dto.AdminReportQuery"
+            resultType="com.yidian.easypoints.point.pojo.vo.PointRecordReportVo">
+        select pr.id, pr.employee_id, pr.points_delta, pr.cumulative_points_delta, pr.type, pr.source_type,
+               pr.source_id, pr.operator_id, pr.operator_name, pr.remark, pr.reversal_of_id, pr.occurred_at,
+               pr.created_at, e.name as employee_name, e.department_id
+        from point_records pr
+        join employees e on e.id = pr.employee_id
+        <where>
+            <if test="monthStart != null">and pr.occurred_at &gt;= #{monthStart}</if>
+            <if test="monthEnd != null">and pr.occurred_at &lt; #{monthEnd}</if>
+            <if test="employeeId != null">and pr.employee_id = #{employeeId}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by pr.occurred_at desc, pr.id desc
+    </select>
+
+</mapper>

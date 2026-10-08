@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.AdminSeenMapper">
+
+    <!--  记录/刷新某类工单的已看时间（存在则更新为当前时间）  -->
+    <insert id="upsert">
+        insert into admin_seen (admin_id, badge_key)
+        values (#{adminId}, #{badgeKey})
+        on duplicate key update seen_at = now()
+    </insert>
+
+    <!--  查询管理员全部已看时间（mark-seen 响应组装）  -->
+    <select id="selectByAdminId" resultType="com.yidian.easypoints.notification.pojo.entity.AdminSeenEntity">
+        select admin_id, badge_key, seen_at, updated_at
+        from admin_seen
+        where admin_id = #{adminId}
+    </select>
+
+</mapper>

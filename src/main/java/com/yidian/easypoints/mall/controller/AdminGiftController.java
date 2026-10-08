@@ -1,0 +1,77 @@
+package com.yidian.easypoints.mall.controller;
+
+import com.yidian.easypoints.auth.annotation.CurrentAdmin;
+import com.yidian.easypoints.auth.annotation.RequireContentAdmin;
+import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
+import com.yidian.easypoints.mall.pojo.dto.GiftSaveDto;
+import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
+import com.yidian.easypoints.mall.service.GiftService;
+import com.yidian.easypoints.common.response.BaseResult;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+// 管理端礼品管理（内容管理类接口，department_admin 403 无权操作礼品）
+@RestController
+@RequestMapping("/admin/mall/gifts")
+@RequiredArgsConstructor
+public class AdminGiftController {
+
+    private final GiftService giftService;
+
+    // 全量礼品列表（含 inactive）
+    @GetMapping
+    @RequireContentAdmin(msg = "无权操作礼品")
+    public BaseResult<List<GiftEntity>> list() {
+        return BaseResult.success(giftService.list());
+    }
+
+    // 新建礼品
+    @PostMapping
+    @RequireContentAdmin(msg = "无权操作礼品")
+    public ResponseEntity<BaseResult<GiftEntity>> create(@RequestBody GiftSaveDto dto,
+                                                         @CurrentAdmin AdminIdentity admin) {
+        return ResponseEntity.status(201).body(BaseResult.success(giftService.create(dto, admin)));
+    }
+
+    // 编辑礼品
+    @PutMapping("/{id}")
+    @RequireContentAdmin(msg = "无权操作礼品")
+    public BaseResult<GiftEntity> update(@PathVariable long id, @RequestBody GiftSaveDto dto,
+                                         @CurrentAdmin AdminIdentity admin) {
+        return BaseResult.success(giftService.update(id, dto, admin));
+    }
+
+    // 上架
+    @PostMapping("/{id}/publish")
+    @RequireContentAdmin(msg = "无权操作礼品")
+    public BaseResult<GiftEntity> publish(@PathVariable long id, @CurrentAdmin AdminIdentity admin) {
+        return BaseResult.success(giftService.publish(id, admin));
+    }
+
+    // 下架
+    @PostMapping("/{id}/unpublish")
+    @RequireContentAdmin(msg = "无权操作礼品")
+    public BaseResult<GiftEntity> unpublish(@PathVariable long id, @CurrentAdmin AdminIdentity admin) {
+        return BaseResult.success(giftService.unpublish(id, admin));
+    }
+
+    // 上传封面（multipart 字段名 file）
+    @PostMapping("/{id}/cover")
+    @RequireContentAdmin(msg = "无权操作礼品")
+    public BaseResult<GiftEntity> uploadCover(@PathVariable long id,
+                                              @RequestParam("file") MultipartFile file,
+                                              @CurrentAdmin AdminIdentity admin) {
+        return BaseResult.success(giftService.uploadCover(id, file, admin));
+    }
+}

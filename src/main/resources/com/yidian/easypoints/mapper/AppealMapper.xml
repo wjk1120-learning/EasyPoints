@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.AppealMapper">
+
+    <!--  新增申诉（uk_appeal_target 冲突由服务层捕获转 400）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.appeal.pojo.entity.AppealEntity">
+        insert into appeals (target_type, target_id, employee_id, reason, evidence_images, status)
+        values (#{targetType}, #{targetId}, #{employeeId}, #{reason}, #{evidenceImages}, #{status})
+    </insert>
+
+    <!--  按主键查询申诉  -->
+    <select id="selectById" resultType="com.yidian.easypoints.appeal.pojo.entity.AppealEntity">
+        select id, target_type, target_id, employee_id, reason, evidence_images, status,
+               department_reviewer_id, hr_reviewer_id, result_remark, created_at, updated_at
+        from appeals
+        where id = #{id}
+    </select>
+
+    <!--  按主键锁行查询申诉（两阶段审核事务内防并发重复处理）  -->
+    <select id="selectByIdForUpdate" resultType="com.yidian.easypoints.appeal.pojo.entity.AppealEntity">
+        select id, target_type, target_id, employee_id, reason, evidence_images, status,
+               department_reviewer_id, hr_reviewer_id, result_remark, created_at, updated_at
+        from appeals
+        where id = #{id}
+        for update
+    </select>
+
+    <!--  查询员工本人申诉（创建倒序；status 可选）  -->
+    <select id="selectByEmployee" resultType="com.yidian.easypoints.appeal.pojo.entity.AppealEntity">
+        select id, target_type, target_id, employee_id, reason, evidence_images, status,
+               department_reviewer_id, hr_reviewer_id, result_remark, created_at, updated_at
+        from appeals
+        where employee_id = #{employeeId}
+        <if test="status != null and status != ''">and status = #{status}</if>
+        order by created_at desc, id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计员工本人申诉总数（同上条件）  -->
+    <select id="countByEmployee" resultType="long">
+        select count(*)
+        from appeals
+        where employee_id = #{employeeId}
+        <if test="status != null and status != ''">and status = #{status}</if>
+    </select>
+
+    <!--  分页查询管理端申诉（状态/员工/createdAfter + 辖内裁剪，创建倒序；行带员工名）  -->
+    <select id="selectPage" parameterType="com.yidian.easypoints.appeal.pojo.dto.AppealAdminQuery"
+            resultType="com.yidian.easypoints.appeal.pojo.vo.AppealVo">
+        select a.id, a.target_type, a.target_id, a.employee_id, a.reason, a.evidence_images, a.status,
+               a.department_reviewer_id, a.hr_reviewer_id, a.result_remark, a.created_at, a.updated_at,
+               e.name as employee_name
+        from appeals a
+        join employees e on e.id = a.employee_id
+        <where>
+            <if test="status != null and status != ''">and a.status = #{status}</if>
+            <if test="employeeId != null">and a.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and a.created_at &gt; #{createdAfter}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by a.created_at desc, a.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计管理端申诉总数（同 selectPage 条件）  -->
+    <select id="countPage" parameterType="com.yidian.easypoints.appeal.pojo.dto.AppealAdminQuery" resultType="long">
+        select count(*)
+        from appeals a
+        join employees e on e.id = a.employee_id
+        <where>
+            <if test="status != null and status != ''">and a.status = #{status}</if>
+            <if test="employeeId != null">and a.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and a.created_at &gt; #{createdAfter}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+    </select>
+
+    <!--  写入部门初审结果（状态 + 初审人 + 处理备注）  -->
+    <update id="updateDepartmentReview">
+        update appeals
+        set status = #{status}, department_reviewer_id = #{departmentReviewerId}, result_remark = #{resultRemark}
+        where id = #{id}
+    </update>
+
+    <!--  部门初审通过（状态一步进入待人事复审，不覆盖式两段写入）  -->
+    <update id="updateDepartmentApproved">
+        update appeals
+        set status = 'pending_hr_review', department_reviewer_id = #{departmentReviewerId}, result_remark = #{resultRemark}
+        where id = #{id}
+    </update>
+
+    <!--  写入人事复审结果（状态 + 复审人 + 处理备注）  -->
+    <update id="updateHrReview">
+        update appeals
+        set status = #{status}, hr_reviewer_id = #{hrReviewerId}, result_remark = #{resultRemark}
+        where id = #{id}
+    </update>
+
+    <!--  统计同一目标的申诉数（重复申诉前置校验；唯一键兜底）  -->
+    <select id="countByTarget" resultType="int">
+        select count(*)
+        from appeals
+        where target_type = #{targetType} and target_id = #{targetId}
+    </select>
+
+    <!--  统计待处理申诉数（两阶段待办合计；deptIds 辖内裁剪）  -->
+    <select id="countPending" resultType="long">
+        select count(*)
+        from appeals a
+        join employees e on e.id = a.employee_id
+        where a.status in ('pending_department_review', 'pending_hr_review')
+        <if test="deptIds != null">
+            and e.department_id in
+            <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+        </if>
+    </select>
+
+</mapper>

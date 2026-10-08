@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.EmployeeMapper">
+
+    <!--  按主键查询员工  -->
+    <select id="selectById" resultType="com.yidian.easypoints.common.pojo.entity.EmployeeEntity">
+        select id, wecom_user_id, name, department_id, points_balance, cumulative_points, status, created_at, updated_at
+        from employees
+        where id = #{id}
+    </select>
+
+    <!--  按主键批量查询员工（日志/统计富化用）  -->
+    <select id="selectByIds" resultType="com.yidian.easypoints.common.pojo.entity.EmployeeEntity">
+        select id, wecom_user_id, name, department_id, points_balance, cumulative_points, status, created_at, updated_at
+        from employees
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!--  按企微 UserId 查询员工（免登换员工）  -->
+    <select id="selectByWecomUserId" resultType="com.yidian.easypoints.common.pojo.entity.EmployeeEntity">
+        select id, wecom_user_id, name, department_id, points_balance, cumulative_points, status, created_at, updated_at
+        from employees
+        where wecom_user_id = #{wecomUserId}
+    </select>
+
+    <!--  按主键锁行查询员工（事务内入账/兑换前置；仅台账与下单路径调用）  -->
+    <select id="selectByIdForUpdate" resultType="com.yidian.easypoints.common.pojo.entity.EmployeeEntity">
+        select id, wecom_user_id, name, department_id, points_balance, cumulative_points, status, created_at, updated_at
+        from employees
+        where id = #{id}
+        for update
+    </select>
+
+    <!--  双积分余额原子累加（仅 PointsLedgerService 在入账事务内调用，余额=Σ流水的恒等式保障）  -->
+    <update id="updateBalances">
+        update employees
+        set points_balance    = points_balance + #{pointsDelta},
+            cumulative_points = cumulative_points + #{cumulativeDelta}
+        where id = #{id}
+    </update>
+
+    <!--  新增员工（通讯录同步插入分支；双积分 0、status 走默认 active）  -->
+    <insert id="insertEmployee" useGeneratedKeys="true" keyProperty="id">
+        insert into employees (wecom_user_id, name, department_id)
+        values (#{wecomUserId}, #{name}, #{departmentId})
+    </insert>
+
+    <!--  更新员工姓名与部门（通讯录同步更新分支）  -->
+    <update id="updateContact">
+        update employees
+        set name = #{name}, department_id = #{departmentId}
+        where id = #{id}
+    </update>
+
+    <!--  分页查询员工（keyword/部门/状态 + 辖内裁剪，创建倒序；行带部门名）  -->
+    <select id="selectPage" parameterType="com.yidian.easypoints.common.pojo.dto.EmployeePageQuery"
+            resultType="com.yidian.easypoints.common.pojo.vo.EmployeeVo">
+        select e.id, e.wecom_user_id, e.name, e.department_id, d.name as department_name,
+               e.points_balance, e.cumulative_points, e.status, e.created_at
+        from employees e
+        left join departments d on d.id = e.department_id
+        <where>
+            <if test="keyword != null and keyword != ''">and e.name like concat('%', #{keyword}, '%')</if>
+            <if test="departmentId != null">and e.department_id = #{departmentId}</if>
+            <if test="status != null and status != ''">and e.status = #{status}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by e.created_at desc, e.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计分页查询员工总数（同 selectPage 条件）  -->
+    <select id="countPage" parameterType="com.yidian.easypoints.common.pojo.dto.EmployeePageQuery" resultType="long">
+        select count(*)
+        from employees e
+        <where>
+            <if test="keyword != null and keyword != ''">and e.name like concat('%', #{keyword}, '%')</if>
+            <if test="departmentId != null">and e.department_id = #{departmentId}</if>
+            <if test="status != null and status != ''">and e.status = #{status}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+    </select>
+
+    <!--  实时积分榜（过滤离职，points_balance 降序；同分按 id 稳定排序）  -->
+    <select id="selectLeaderboardByBalance" resultType="com.yidian.easypoints.point.pojo.vo.LeaderboardRowVo">
+        select e.id, e.name, d.name as department_name, e.points_balance as points
+        from employees e
+        left join departments d on d.id = e.department_id
+        where e.status != 'inactive'
+        order by e.points_balance desc, e.id asc
+    </select>
+
+    <!--  实际积分榜（过滤离职，cumulative_points 降序）  -->
+    <select id="selectLeaderboardByCumulative" resultType="com.yidian.easypoints.point.pojo.vo.LeaderboardRowVo">
+        select e.id, e.name, d.name as department_name, e.cumulative_points as points
+        from employees e
+        left join departments d on d.id = e.department_id
+        where e.status != 'inactive'
+        order by e.cumulative_points desc, e.id asc
+    </select>
+
+    <!--  按辖内部门统计员工数（dashboard；null=全局）  -->
+    <select id="countByScope" resultType="long">
+        select count(*)
+        from employees
+        <where>
+            <if test="deptIds != null">
+                department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+    </select>
+
+    <!--  查询员工导出全量行（xlsx，辖内裁剪，创建倒序；行带部门名）  -->
+    <select id="selectExportRows" resultType="com.yidian.easypoints.common.pojo.vo.EmployeeVo">
+        select e.id, e.wecom_user_id, e.name, e.department_id, d.name as department_name,
+               e.points_balance, e.cumulative_points, e.status, e.created_at
+        from employees e
+        left join departments d on d.id = e.department_id
+        <where>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by e.created_at desc, e.id desc
+    </select>
+
+</mapper>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.PointRuleMapper">
+
+    <!--  新增规则（version 起始 1）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.rule.pojo.entity.PointRuleEntity">
+        insert into point_rules (title, content, version, status, updated_by)
+        values (#{title}, #{content}, #{version}, #{status}, #{updatedBy})
+    </insert>
+
+    <!--  修改规则（动态更新非空传入字段；version 递增由服务层计算后传入）  -->
+    <update id="update" parameterType="com.yidian.easypoints.rule.pojo.entity.PointRuleEntity">
+        update point_rules
+        <set>
+            <if test="title != null">title = #{title},</if>
+            <if test="content != null">content = #{content},</if>
+            <if test="version != null">version = #{version},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+        </set>
+        where id = #{id}
+    </update>
+
+    <!--  修改规则状态（publish 仅置 published，不递增 version）  -->
+    <update id="updateStatus">
+        update point_rules
+        set status = #{status}
+        where id = #{id}
+    </update>
+
+    <!--  按主键查询规则  -->
+    <select id="selectById" resultType="com.yidian.easypoints.rule.pojo.entity.PointRuleEntity">
+        select id, title, content, version, status, updated_by, created_at, updated_at
+        from point_rules
+        where id = #{id}
+    </select>
+
+    <!--  查询全部规则（管理端含 draft，更新时间倒序）  -->
+    <select id="selectAll" resultType="com.yidian.easypoints.rule.pojo.entity.PointRuleEntity">
+        select id, title, content, version, status, updated_by, created_at, updated_at
+        from point_rules
+        order by updated_at desc, id desc
+    </select>
+
+    <!--  查询已发布规则（员工端仅 published，更新时间倒序）  -->
+    <select id="selectPublished" resultType="com.yidian.easypoints.rule.pojo.entity.PointRuleEntity">
+        select id, title, content, version, status, updated_by, created_at, updated_at
+        from point_rules
+        where status = 'published'
+        order by updated_at desc, id desc
+    </select>
+
+</mapper>

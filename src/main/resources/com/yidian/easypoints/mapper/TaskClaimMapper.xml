@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.TaskClaimMapper">
+
+    <!--  新增任务领取（uk_claim_task_employee 冲突由服务层捕获转 400）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.task.pojo.entity.TaskClaimEntity">
+        insert into task_claims (task_id, employee_id, status, submitted_text, evidence_images)
+        values (#{taskId}, #{employeeId}, #{status}, #{submittedText}, #{evidenceImages})
+    </insert>
+
+    <!--  按主键查询领取记录  -->
+    <select id="selectById" resultType="com.yidian.easypoints.task.pojo.entity.TaskClaimEntity">
+        select id, task_id, employee_id, status, submitted_text, evidence_images, review_remark,
+               reviewer_id, reviewed_at, created_at, updated_at
+        from task_claims
+        where id = #{id}
+    </select>
+
+    <!--  按主键锁行查询领取记录（审核事务内防重复入账）  -->
+    <select id="selectByIdForUpdate" resultType="com.yidian.easypoints.task.pojo.entity.TaskClaimEntity">
+        select id, task_id, employee_id, status, submitted_text, evidence_images, review_remark,
+               reviewer_id, reviewed_at, created_at, updated_at
+        from task_claims
+        where id = #{id}
+        for update
+    </select>
+
+    <!--  按主键 + 员工查询领取记录（提交前校验仅本人）  -->
+    <select id="selectByIdAndEmployee" resultType="com.yidian.easypoints.task.pojo.entity.TaskClaimEntity">
+        select id, task_id, employee_id, status, submitted_text, evidence_images, review_remark,
+               reviewer_id, reviewed_at, created_at, updated_at
+        from task_claims
+        where id = #{id} and employee_id = #{employeeId}
+    </select>
+
+    <!--  查询员工在给定任务集合中已领取（任意状态）的任务 ID（claimedByMe 派生）  -->
+    <select id="selectClaimedTaskIds" resultType="long">
+        select task_id
+        from task_claims
+        where employee_id = #{employeeId}
+          and task_id in
+        <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">#{taskId}</foreach>
+    </select>
+
+    <!--  员工提交成果（状态置 submitted + 文字与佐证图片）  -->
+    <update id="updateSubmit">
+        update task_claims
+        set status = 'submitted', submitted_text = #{submittedText}, evidence_images = #{evidenceImages}
+        where id = #{id}
+    </update>
+
+    <!--  写入审核结果（状态 + 备注 + 审核人 + 审核时间）  -->
+    <update id="updateReview">
+        update task_claims
+        set status = #{status}, review_remark = #{reviewRemark}, reviewer_id = #{reviewerId}, reviewed_at = #{reviewedAt}
+        where id = #{id}
+    </update>
+
+    <!--  分页查询员工"我的任务"（创建倒序；行内带任务快照，含已下架/删除任务历史）  -->
+    <select id="selectByEmployeePage" resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
+        select tc.id, tc.task_id, tc.employee_id, tc.status, tc.submitted_text, tc.evidence_images, tc.review_remark,
+               tc.reviewer_id, tc.reviewed_at, tc.created_at, tc.updated_at,
+               e.name as employee_name, t.name as task_name, t.reward_points
+        from task_claims tc
+        join employees e on e.id = tc.employee_id
+        join tasks t on t.id = tc.task_id
+        where tc.employee_id = #{employeeId}
+        <if test="status != null and status != ''">and tc.status = #{status}</if>
+        order by tc.created_at desc, tc.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计员工"我的任务"总数（同上条件）  -->
+    <select id="countByEmployee" resultType="long">
+        select count(*)
+        from task_claims
+        where employee_id = #{employeeId}
+        <if test="status != null and status != ''">and status = #{status}</if>
+    </select>
+
+    <!--  分页查询管理端任务领取（状态/员工/createdAfter + 辖内裁剪，创建倒序）  -->
+    <select id="selectPageAdmin" parameterType="com.yidian.easypoints.task.pojo.dto.TaskClaimAdminQuery"
+            resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
+        select tc.id, tc.task_id, tc.employee_id, tc.status, tc.submitted_text, tc.evidence_images, tc.review_remark,
+               tc.reviewer_id, tc.reviewed_at, tc.created_at, tc.updated_at,
+               e.name as employee_name, t.name as task_name, t.reward_points
+        from task_claims tc
+        join employees e on e.id = tc.employee_id
+        join tasks t on t.id = tc.task_id
+        <where>
+            <if test="status != null and status != ''">and tc.status = #{status}</if>
+            <if test="employeeId != null">and tc.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and tc.created_at &gt; #{createdAfter}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by tc.created_at desc, tc.id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计管理端任务领取总数（同 selectPageAdmin 条件）  -->
+    <select id="countPageAdmin" parameterType="com.yidian.easypoints.task.pojo.dto.TaskClaimAdminQuery" resultType="long">
+        select count(*)
+        from task_claims tc
+        join employees e on e.id = tc.employee_id
+        <where>
+            <if test="status != null and status != ''">and tc.status = #{status}</if>
+            <if test="employeeId != null">and tc.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and tc.created_at &gt; #{createdAfter}</if>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+    </select>
+
+    <!--  统计待审核任务提交数（审核中心待办；deptIds 辖内裁剪）  -->
+    <select id="countSubmitted" resultType="long">
+        select count(*)
+        from task_claims tc
+        join employees e on e.id = tc.employee_id
+        where tc.status = 'submitted'
+        <if test="deptIds != null">
+            and e.department_id in
+            <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+        </if>
+    </select>
+
+    <!--  查询任务领取导出全量行（xlsx，辖内裁剪，创建倒序）  -->
+    <select id="selectExportRows" resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
+        select tc.id, tc.task_id, tc.employee_id, tc.status, tc.submitted_text, tc.evidence_images, tc.review_remark,
+               tc.reviewer_id, tc.reviewed_at, tc.created_at, tc.updated_at,
+               e.name as employee_name, t.name as task_name, t.reward_points
+        from task_claims tc
+        join employees e on e.id = tc.employee_id
+        join tasks t on t.id = tc.task_id
+        <where>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by tc.created_at desc, tc.id desc
+    </select>
+
+</mapper>

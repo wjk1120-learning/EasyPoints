@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.TaskMapper">
+
+    <!--  新增任务（主键回填）  -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.task.pojo.entity.TaskEntity">
+        insert into tasks (name, description, reward_points, requirement, valid_from, valid_until, status, created_by)
+        values (#{name}, #{description}, #{rewardPoints}, #{requirement}, #{validFrom}, #{validUntil}, #{status}, #{createdBy})
+    </insert>
+
+    <!--  修改任务（动态更新非空传入字段；id 不可改）  -->
+    <update id="update" parameterType="com.yidian.easypoints.task.pojo.entity.TaskEntity">
+        update tasks
+        <set>
+            <if test="name != null">name = #{name},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="rewardPoints != null">reward_points = #{rewardPoints},</if>
+            <if test="requirement != null">requirement = #{requirement},</if>
+            valid_from = #{validFrom},
+            valid_until = #{validUntil},
+        </set>
+        where id = #{id}
+    </update>
+
+    <!--  修改任务状态（含 deleted 软删除）  -->
+    <update id="updateStatus">
+        update tasks
+        set status = #{status}
+        where id = #{id}
+    </update>
+
+    <!--  按主键查询任务  -->
+    <select id="selectById" resultType="com.yidian.easypoints.task.pojo.entity.TaskEntity">
+        select id, name, description, reward_points, requirement, valid_from, valid_until, status, created_by, created_at, updated_at
+        from tasks
+        where id = #{id}
+    </select>
+
+    <!--  分页查询管理端任务（含 deleted，创建倒序；status 可选）  -->
+    <select id="selectPageAdmin" resultType="com.yidian.easypoints.task.pojo.entity.TaskEntity">
+        select id, name, description, reward_points, requirement, valid_from, valid_until, status, created_by, created_at, updated_at
+        from tasks
+        <where>
+            <if test="status != null and status != ''">and status = #{status}</if>
+        </where>
+        order by created_at desc, id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计管理端任务总数（同上条件）  -->
+    <select id="countPageAdmin" resultType="long">
+        select count(*)
+        from tasks
+        <where>
+            <if test="status != null and status != ''">and status = #{status}</if>
+        </where>
+    </select>
+
+    <!--  分页查询员工端可领取任务（active 且 now 在有效期内，NULL 边界=不限，创建倒序）  -->
+    <select id="selectActiveInWindow" resultType="com.yidian.easypoints.task.pojo.entity.TaskEntity">
+        select id, name, description, reward_points, requirement, valid_from, valid_until, status, created_by, created_at, updated_at
+        from tasks
+        where status = 'active'
+          and (valid_from is null or valid_from &lt;= #{now})
+          and (valid_until is null or valid_until &gt;= #{now})
+        order by created_at desc, id desc
+        limit #{offset}, #{size}
+    </select>
+
+    <!--  统计员工端可领取任务总数（同上条件）  -->
+    <select id="countActiveInWindow" resultType="long">
+        select count(*)
+        from tasks
+        where status = 'active'
+          and (valid_from is null or valid_from &lt;= #{now})
+          and (valid_until is null or valid_until &gt;= #{now})
+    </select>
+
+    <!--  统计上架任务总数（dashboard 全局口径）  -->
+    <select id="countActive" resultType="long">
+        select count(*)
+        from tasks
+        where status = 'active'
+    </select>
+
+</mapper>
