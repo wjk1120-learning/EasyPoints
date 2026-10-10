@@ -13,8 +13,11 @@ public interface GiftMapper {
     // 新增礼品（主键回填）
     int insert(GiftEntity entity);
 
-    // 修改礼品（动态更新非空传入字段；id 不可改）
+    // 修改礼品（动态更新非空传入字段；id 不可改；不含库存）
     int update(GiftEntity entity);
+
+    // 库存相对增减（原子条件更新，调整后不能为负；0 行=礼品不存在或将为负）
+    int adjustStock(@Param("id") Long id, @Param("delta") int delta);
 
     // 修改礼品上下架状态（active/inactive）
     int updateStatus(@Param("id") Long id, @Param("status") String status);

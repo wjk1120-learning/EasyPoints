@@ -52,6 +52,6 @@ public interface EmployeeMapper {
     // 按辖内部门统计员工数（dashboard employeeCount；deptIds=null 全局）
     long countByScope(@Param("deptIds") List<Long> deptIds);
 
-    // 查询员工导出全量行（xlsx，辖内裁剪，创建倒序；行带部门名）
-    List<EmployeeVo> selectExportRows(@Param("deptIds") List<Long> deptIds);
+    // 查询员工导出行（xlsx；同列表筛选 keyword/部门/状态 + 辖内裁剪，创建倒序，不分页；行带部门名）
+    List<EmployeeVo> selectExportRows(EmployeePageQuery query);
 }

@@ -4,15 +4,15 @@
 
     <!--  新增积分流水（台账唯一写入路径；append-only，无 update/delete 语句）  -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
-        insert into point_records (employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+        insert into point_records (employee_id, department_id, points_delta, cumulative_points_delta, type, source_type, source_id,
                                    operator_id, operator_name, remark, reversal_of_id, occurred_at)
-        values (#{employeeId}, #{pointsDelta}, #{cumulativePointsDelta}, #{type}, #{sourceType}, #{sourceId},
+        values (#{employeeId}, #{departmentId}, #{pointsDelta}, #{cumulativePointsDelta}, #{type}, #{sourceType}, #{sourceId},
                 #{operatorId}, #{operatorName}, #{remark}, #{reversalOfId}, #{occurredAt})
     </insert>
 
     <!--  按主键查询流水  -->
     <select id="selectById" resultType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
-        select id, employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+        select id, employee_id, department_id, points_delta, cumulative_points_delta, type, source_type, source_id,
                operator_id, operator_name, remark, reversal_of_id, occurred_at, created_at
         from point_records
         where id = #{id}
@@ -20,7 +20,7 @@
 
     <!--  按主键批量查询流水（申诉列表附带 point_record 目标详情）  -->
     <select id="selectByIds" resultType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
-        select id, employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+        select id, employee_id, department_id, points_delta, cumulative_points_delta, type, source_type, source_id,
                operator_id, operator_name, remark, reversal_of_id, occurred_at, created_at
         from point_records
         where id in
@@ -30,7 +30,7 @@
     <!--  查询员工积分明细（month/category 筛选，occurred_at 倒序；每条含完整 remark）  -->
     <select id="selectByEmployee" parameterType="com.yidian.easypoints.point.pojo.dto.PointRecordQuery"
             resultType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
-        select id, employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+        select id, employee_id, department_id, points_delta, cumulative_points_delta, type, source_type, source_id,
                operator_id, operator_name, remark, reversal_of_id, occurred_at, created_at
         from point_records
         <where>
@@ -46,7 +46,7 @@
 
     <!--  查询员工最近 N 条流水（首页 recentRecords）  -->
     <select id="selectRecentByEmployee" resultType="com.yidian.easypoints.point.pojo.entity.PointRecordEntity">
-        select id, employee_id, points_delta, cumulative_points_delta, type, source_type, source_id,
+        select id, employee_id, department_id, points_delta, cumulative_points_delta, type, source_type, source_id,
                operator_id, operator_name, remark, reversal_of_id, occurred_at, created_at
         from point_records
         where employee_id = #{employeeId}
@@ -128,7 +128,7 @@
             resultType="com.yidian.easypoints.point.pojo.vo.PointRecordReportVo">
         select pr.id, pr.employee_id, pr.points_delta, pr.cumulative_points_delta, pr.type, pr.source_type,
                pr.source_id, pr.operator_id, pr.operator_name, pr.remark, pr.reversal_of_id, pr.occurred_at,
-               pr.created_at, e.name as employee_name, e.department_id
+               pr.created_at, e.name as employee_name, pr.department_id
         from point_records pr
         join employees e on e.id = pr.employee_id
         <where>
@@ -136,7 +136,7 @@
             <if test="monthEnd != null">and pr.occurred_at &lt; #{monthEnd}</if>
             <if test="employeeId != null">and pr.employee_id = #{employeeId}</if>
             <if test="deptIds != null">
-                and e.department_id in
+                and pr.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
             </if>
         </where>
@@ -154,7 +154,7 @@
             <if test="monthEnd != null">and pr.occurred_at &lt; #{monthEnd}</if>
             <if test="employeeId != null">and pr.employee_id = #{employeeId}</if>
             <if test="deptIds != null">
-                and e.department_id in
+                and pr.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
             </if>
         </where>
@@ -165,7 +165,7 @@
             resultType="com.yidian.easypoints.point.pojo.vo.PointRecordReportVo">
         select pr.id, pr.employee_id, pr.points_delta, pr.cumulative_points_delta, pr.type, pr.source_type,
                pr.source_id, pr.operator_id, pr.operator_name, pr.remark, pr.reversal_of_id, pr.occurred_at,
-               pr.created_at, e.name as employee_name, e.department_id
+               pr.created_at, e.name as employee_name, pr.department_id
         from point_records pr
         join employees e on e.id = pr.employee_id
         <where>
@@ -173,7 +173,7 @@
             <if test="monthEnd != null">and pr.occurred_at &lt; #{monthEnd}</if>
             <if test="employeeId != null">and pr.employee_id = #{employeeId}</if>
             <if test="deptIds != null">
-                and e.department_id in
+                and pr.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
             </if>
         </where>

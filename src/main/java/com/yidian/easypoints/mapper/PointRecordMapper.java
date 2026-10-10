@@ -51,12 +51,12 @@ public interface PointRecordMapper {
     // 查询积分大厅最新一条业务发生时间（unread-count 的 latestOccurredAt；无记录返回 null）
     Instant selectHallLatestOccurredAt();
 
-    // 分页查询管理端积分流水报表（join employees 带员工名/部门，occurred_at 倒序）
+    // 分页查询管理端积分流水报表（join employees 带员工名；部门取流水快照列，occurred_at 倒序）
     List<PointRecordReportVo> selectAdminReportPage(AdminReportQuery query);
 
     // 统计管理端积分流水报表总数（同上条件）
     long countAdminReport(AdminReportQuery query);
 
-    // 查询管理端积分流水报表全量行（xlsx 导出，不分页）
+    // 查询管理端积分流水报表全量行（xlsx 导出，不分页；部门同取流水快照列）
     List<PointRecordReportVo> selectAdminReportAll(AdminReportQuery query);
 }

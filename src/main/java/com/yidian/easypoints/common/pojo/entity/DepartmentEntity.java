@@ -16,5 +16,8 @@ public class DepartmentEntity {
     // 上级部门（NULL=顶级）；仅用于展示树，不参与权限计算
     private Long parentId;
 
+    // 企微部门 ID（拉取通讯录的映射键；NULL=手工创建的部门）
+    private Long wecomDepartmentId;
+
     private Instant createdAt;
 }

@@ -39,6 +39,6 @@ public interface OrderMapper {
     // 统计待审核订单数（审核中心待办；deptIds 辖内裁剪，null=全局）
     long countPendingReview(@Param("deptIds") List<Long> deptIds);
 
-    // 查询订单导出全量行（xlsx，辖内裁剪，创建倒序；行带员工名）
-    List<OrderVo> selectExportRows(@Param("deptIds") List<Long> deptIds);
+    // 查询订单导出行（xlsx；同列表筛选 status/员工/时间开区间 + 辖内裁剪，创建倒序，不分页；行带员工名）
+    List<OrderVo> selectExportRows(OrderAdminQuery query);
 }

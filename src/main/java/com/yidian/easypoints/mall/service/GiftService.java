@@ -16,11 +16,14 @@ public interface GiftService {
     // 上架礼品（员工端仅 active；库存 0 由前端置灰）
     List<GiftEntity> listActive();
 
-    // 新建礼品（参数不合法 400）
+    // 新建礼品（参数不合法 400；stock 可缺省为 0）
     GiftEntity create(GiftSaveDto dto, AdminIdentity admin);
 
-    // 编辑礼品（不存在 404）
+    // 编辑礼品（不存在 404；不覆盖库存）
     GiftEntity update(long id, GiftSaveDto dto, AdminIdentity admin);
+
+    // 调整库存（相对增减：正=补货、负=减库存；调整值非零 400、调整后为负 400、不存在 404）
+    GiftEntity adjustStock(long id, Integer delta, AdminIdentity admin);
 
     // 上架
     GiftEntity publish(long id, AdminIdentity admin);

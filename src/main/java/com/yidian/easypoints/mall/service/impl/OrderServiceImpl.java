@@ -117,19 +117,20 @@ public class OrderServiceImpl implements OrderService {
     // 管理端订单分页（辖内裁剪）
     @Override
     public PageResult<OrderVo> adminPage(AdminIdentity admin, String status, Long employeeId, Instant createdAfter,
-                                         Integer page, Integer pageSize) {
+                                         Instant createdBefore, Integer page, Integer pageSize) {
         PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
         OrderAdminQuery query = new OrderAdminQuery();
         query.setStatus(status);
         query.setEmployeeId(employeeId);
         query.setCreatedAfter(createdAfter);
+        query.setCreatedBefore(createdBefore);
         query.setDeptIds(rbacService.scopedDeptIds(admin));
         query.setOffset(window.offset());
         query.setSize(window.pageSize());
         return PageResult.of(orderMapper.countPage(query), orderMapper.selectPage(query));
     }
 
-    // 状态流转：状态机校验 → 退分分支（锁 gift → 回补 → 退分流水）→ 更新 → 日志 + 通知
+    // 状态流转：锁员工行 → 状态机校验 → 退分分支（锁 gift → 回补 → 退分流水）→ 更新 → 日志 + 通知
     @Override
     @Transactional
     public OrderEntity changeStatus(AdminIdentity admin, long orderId, OrderStatusDto dto) {
@@ -137,7 +138,8 @@ public class OrderServiceImpl implements OrderService {
         if (order == null) {
             throw BusinessException.notFound("订单不存在");
         }
-        EmployeeEntity employee = employeeMapper.selectById(order.getEmployeeId());
+        // 锁序 order → employee → gift：员工行锁必须先于礼品行（与下单 E→G 一致，防退分/下单 ABBA 死锁）
+        EmployeeEntity employee = employeeMapper.selectByIdForUpdate(order.getEmployeeId());
         rbacService.requireManageEmployee(admin, employee);
         OrderStatus target = OrderStatus.fromCode(dto == null ? null : dto.getStatus());
         if (target == null) {

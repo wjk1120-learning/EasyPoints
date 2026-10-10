@@ -4,14 +4,14 @@
 
     <!--  按主键查询部门  -->
     <select id="selectById" resultType="com.yidian.easypoints.common.pojo.entity.DepartmentEntity">
-        select id, name, parent_id, created_at
+        select id, name, parent_id, wecom_department_id, created_at
         from departments
         where id = #{id}
     </select>
 
     <!--  按主键批量查询部门（列表展示名称富化用）  -->
     <select id="selectByIds" resultType="com.yidian.easypoints.common.pojo.entity.DepartmentEntity">
-        select id, name, parent_id, created_at
+        select id, name, parent_id, wecom_department_id, created_at
         from departments
         where id in
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
@@ -24,5 +24,25 @@
         where id in
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
+
+    <!--  按企微部门 ID 查询部门（拉取通讯录 upsert 定位）  -->
+    <select id="selectByWecomDepartmentId" resultType="com.yidian.easypoints.common.pojo.entity.DepartmentEntity">
+        select id, name, parent_id, wecom_department_id, created_at
+        from departments
+        where wecom_department_id = #{wecomDepartmentId}
+    </select>
+
+    <!--  新增部门（拉取通讯录插入分支）  -->
+    <insert id="insertDepartment" useGeneratedKeys="true" keyProperty="id">
+        insert into departments (name, parent_id, wecom_department_id)
+        values (#{name}, #{parentId}, #{wecomDepartmentId})
+    </insert>
+
+    <!--  更新部门名称与上级（拉取通讯录更新分支）  -->
+    <update id="updateContact">
+        update departments
+        set name = #{name}, parent_id = #{parentId}
+        where id = #{id}
+    </update>
 
 </mapper>

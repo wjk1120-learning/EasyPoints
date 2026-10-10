@@ -8,13 +8,15 @@
         values (#{actorId}, #{action}, #{payload})
     </insert>
 
-    <!--  分页查询操作日志（id 倒序=创建倒序；action/actorId 可选筛选）  -->
+    <!--  分页查询操作日志（id 倒序=创建倒序；action/actorId/创建时间开区间 (after,before) 可选筛选）  -->
     <select id="selectPage" resultType="com.yidian.easypoints.system.pojo.entity.OperationLogEntity">
         select id, actor_id, action, payload, created_at
         from operation_logs
         <where>
             <if test="action != null and action != ''">and action = #{action}</if>
             <if test="actorId != null and actorId != ''">and actor_id = #{actorId}</if>
+            <if test="createdAfter != null">and created_at &gt; #{createdAfter}</if>
+            <if test="createdBefore != null">and created_at &lt; #{createdBefore}</if>
         </where>
         order by id desc
         limit #{offset}, #{size}
@@ -27,6 +29,8 @@
         <where>
             <if test="action != null and action != ''">and action = #{action}</if>
             <if test="actorId != null and actorId != ''">and actor_id = #{actorId}</if>
+            <if test="createdAfter != null">and created_at &gt; #{createdAfter}</if>
+            <if test="createdBefore != null">and created_at &lt; #{createdBefore}</if>
         </where>
     </select>
 

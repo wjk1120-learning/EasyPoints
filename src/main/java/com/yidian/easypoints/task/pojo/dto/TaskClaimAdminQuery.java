@@ -5,7 +5,7 @@ import lombok.Data;
 import java.time.Instant;
 import java.util.List;
 
-// 管理端任务领取分页查询条件（status/employeeId/createdAfter + 部门裁剪）
+// 管理端任务领取分页/导出查询条件（status/employeeId/时间开区间 (after,before) + 部门裁剪）
 @Data
 public class TaskClaimAdminQuery {
 
@@ -17,6 +17,9 @@ public class TaskClaimAdminQuery {
 
     // 创建时间下界（过滤 created_at >；角标增量口径）
     private Instant createdAfter;
+
+    // 创建时间上界（过滤 created_at <；导出/列表时间范围口径）
+    private Instant createdBefore;
 
     // 辖内部门集合（department_admin 裁剪；super/hr 传 null 不裁剪）
     private List<Long> deptIds;

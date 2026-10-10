@@ -52,12 +52,14 @@ public class TaskClaimAdminServiceImpl implements TaskClaimAdminService {
     // 管理端领取分页
     @Override
     public PageResult<TaskClaimVo> adminPage(AdminIdentity admin, String status, Long employeeId,
-                                             Instant createdAfter, Integer page, Integer pageSize) {
+                                             Instant createdAfter, Instant createdBefore,
+                                             Integer page, Integer pageSize) {
         PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
         TaskClaimAdminQuery query = new TaskClaimAdminQuery();
         query.setStatus(status);
         query.setEmployeeId(employeeId);
         query.setCreatedAfter(createdAfter);
+        query.setCreatedBefore(createdBefore);
         query.setDeptIds(rbacService.scopedDeptIds(admin));
         query.setOffset(window.offset());
         query.setSize(window.pageSize());

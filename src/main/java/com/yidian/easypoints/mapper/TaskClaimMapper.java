@@ -53,6 +53,6 @@ public interface TaskClaimMapper {
     // 统计待审核任务提交数（审核中心待办；deptIds 辖内裁剪，null=全局）
     long countSubmitted(@Param("deptIds") List<Long> deptIds);
 
-    // 查询任务领取导出全量行（xlsx，辖内裁剪，创建倒序）
-    List<TaskClaimVo> selectExportRows(@Param("deptIds") List<Long> deptIds);
+    // 查询任务领取导出行（xlsx；同列表筛选 status/员工/时间开区间 + 辖内裁剪，创建倒序，不分页）
+    List<TaskClaimVo> selectExportRows(TaskClaimAdminQuery query);
 }

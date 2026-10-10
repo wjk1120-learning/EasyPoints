@@ -8,6 +8,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 // 企微开放接口客户端实现：失败只记 e.getMessage() 级别日志与 errcode，不落凭据
@@ -64,6 +66,74 @@ public class WeComClientImpl implements WeComClient {
             return null;
         } catch (Exception e) {
             log.warn("企微 code2user 异常: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    // 拉取全部部门树（/cgi-bin/department/list，含根部门 id=1）
+    @Override
+    public List<WecomDepartment> listDepartments(String accessToken) {
+        try {
+            String body = restClient.get()
+                    .uri(BASE_URL + "/department/list?access_token={token}", accessToken)
+                    .retrieve()
+                    .body(String.class);
+            Map<String, Object> result = JsonUtil.readMap(body == null ? "{}" : body);
+            Object rows = result.get("department");
+            if (!(rows instanceof List<?> departmentList)) {
+                log.warn("企微 department/list 失败: errcode={}, errmsg={}", result.get("errcode"), result.get("errmsg"));
+                return null;
+            }
+            List<WecomDepartment> departments = new ArrayList<>(departmentList.size());
+            for (Object row : departmentList) {
+                if (row instanceof Map<?, ?> map
+                        && map.get("id") instanceof Number id
+                        && map.get("name") instanceof String name) {
+                    long parentId = map.get("parentid") instanceof Number number ? number.longValue() : 0;
+                    departments.add(new WecomDepartment(id.longValue(), name, parentId));
+                }
+            }
+            return departments;
+        } catch (Exception e) {
+            log.warn("企微 department/list 异常: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    // 拉取根部门及全部子部门成员（/cgi-bin/user/list + fetch_child=1）
+    @Override
+    public List<WecomUser> listDepartmentUsers(String accessToken) {
+        try {
+            String body = restClient.get()
+                    .uri(BASE_URL + "/user/list?access_token={token}&department_id=1&fetch_child=1", accessToken)
+                    .retrieve()
+                    .body(String.class);
+            Map<String, Object> result = JsonUtil.readMap(body == null ? "{}" : body);
+            Object rows = result.get("userlist");
+            if (!(rows instanceof List<?> userList)) {
+                log.warn("企微 user/list 失败: errcode={}, errmsg={}", result.get("errcode"), result.get("errmsg"));
+                return null;
+            }
+            List<WecomUser> users = new ArrayList<>(userList.size());
+            for (Object row : userList) {
+                if (!(row instanceof Map<?, ?> map) || !(map.get("userid") instanceof String userid)) {
+                    continue;
+                }
+                String name = map.get("name") instanceof String s ? s : null;
+                long mainDepartment = map.get("main_department") instanceof Number number ? number.longValue() : 0;
+                List<Long> departments = new ArrayList<>();
+                if (map.get("department") instanceof List<?> deptIds) {
+                    for (Object deptId : deptIds) {
+                        if (deptId instanceof Number number) {
+                            departments.add(number.longValue());
+                        }
+                    }
+                }
+                users.add(new WecomUser(userid, name, mainDepartment, departments));
+            }
+            return users;
+        } catch (Exception e) {
+            log.warn("企微 user/list 异常: {}", e.getMessage());
             return null;
         }
     }

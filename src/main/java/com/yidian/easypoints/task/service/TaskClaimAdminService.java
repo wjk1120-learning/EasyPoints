@@ -11,9 +11,9 @@ import java.time.Instant;
 // 管理端任务领取审核：待办列表 + 通过/驳回（通过即双积分入账）
 public interface TaskClaimAdminService {
 
-    // 管理端领取分页（status/employeeId/createdAfter + 辖内裁剪；待办口径 status=submitted）
+    // 管理端领取分页（status/employeeId/时间开区间 (after,before) + 辖内裁剪；待办口径 status=submitted）
     PageResult<TaskClaimVo> adminPage(AdminIdentity admin, String status, Long employeeId, Instant createdAfter,
-                                      Integer page, Integer pageSize);
+                                      Instant createdBefore, Integer page, Integer pageSize);
 
     // 审核（approved → 锁行 → 置 approved → 台账 task_reward 双积分入账 → 日志 → 通知；rejected 必填备注）
     TaskClaimEntity review(AdminIdentity admin, long claimId, ClaimReviewDto dto);

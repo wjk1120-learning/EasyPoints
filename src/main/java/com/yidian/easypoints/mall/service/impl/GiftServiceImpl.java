@@ -42,20 +42,22 @@ public class GiftServiceImpl implements GiftService {
         return giftMapper.selectActive();
     }
 
-    // 新建礼品
+    // 新建礼品（stock 可缺省为 0）
     @Override
     @Transactional
     public GiftEntity create(GiftSaveDto dto, AdminIdentity admin) {
         validate(dto);
         GiftEntity gift = new GiftEntity();
         applySave(gift, dto);
+        gift.setStock(dto.getStock() == null ? 0 : dto.getStock());
         gift.setStatus(dto.getStatus() == null ? GiftStatus.ACTIVE.getCode() : dto.getStatus());
         giftMapper.insert(gift);
         log("gift.created", admin, Map.of("gift", gift));
         return gift;
     }
 
-    // 编辑礼品
+    // 编辑礼品（不覆盖库存：编辑是"读-改-写"旧值覆盖，与并发兑换扣减会互相丢失更新；
+    // 库存变更一律走 adjustStock 相对增减）
     @Override
     @Transactional
     public GiftEntity update(long id, GiftSaveDto dto, AdminIdentity admin) {
@@ -68,6 +70,22 @@ public class GiftServiceImpl implements GiftService {
         giftMapper.update(existing);
         log("gift.updated", admin, Map.of("gift", existing));
         return giftMapper.selectById(id);
+    }
+
+    // 调整库存（相对增减：正=补货、负=减库存；原子条件更新防负库存，与下单行锁路径不冲突）
+    @Override
+    @Transactional
+    public GiftEntity adjustStock(long id, Integer delta, AdminIdentity admin) {
+        requireGift(id);
+        if (delta == null || delta == 0) {
+            throw BusinessException.badRequest("库存调整值必须为非零数字");
+        }
+        if (giftMapper.adjustStock(id, delta) == 0) {
+            throw BusinessException.badRequest("调整后库存不能为负");
+        }
+        GiftEntity updated = giftMapper.selectById(id);
+        log("gift.stock_adjusted", admin, Map.of("giftId", id, "delta", delta, "stock", updated.getStock()));
+        return updated;
     }
 
     // 上架
@@ -101,22 +119,21 @@ public class GiftServiceImpl implements GiftService {
         return giftMapper.selectById(id);
     }
 
-    // 参数校验（附录：礼品参数不合法）
+    // 参数校验（附录：礼品参数不合法；stock 可空，非空时必须非负）
     private void validate(GiftSaveDto dto) {
         if (dto == null || dto.getName() == null || dto.getName().isBlank()
                 || dto.getPointsCost() == null || dto.getPointsCost() <= 0
-                || dto.getStock() == null || dto.getStock() < 0
+                || (dto.getStock() != null && dto.getStock() < 0)
                 || (dto.getStatus() != null && GiftStatus.fromCode(dto.getStatus()) == null)
                 || (dto.getLimitPerUser() != null && dto.getLimitPerUser() <= 0)) {
             throw BusinessException.badRequest("礼品参数不合法");
         }
     }
 
-    // 保存字段拷贝（封面 URL 不在编辑入参范围）
+    // 保存字段拷贝（封面 URL 不在编辑入参范围；库存不在编辑范围——仅新建与 adjustStock）
     private void applySave(GiftEntity gift, GiftSaveDto dto) {
         gift.setName(dto.getName().trim());
         gift.setPointsCost(dto.getPointsCost());
-        gift.setStock(dto.getStock());
         gift.setLimitPerUser(dto.getLimitPerUser());
     }
 

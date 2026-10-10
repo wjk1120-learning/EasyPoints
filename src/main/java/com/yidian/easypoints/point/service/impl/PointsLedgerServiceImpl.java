@@ -60,9 +60,10 @@ public class PointsLedgerServiceImpl implements PointsLedgerService {
             throw BusinessException.notFound("员工不存在");
         }
 
-        // 5. 落流水
+        // 5. 落流水（部门取锁行员工的当前直属部门做快照，调岗不改写历史报表）
         PointRecordEntity record = new PointRecordEntity();
         record.setEmployeeId(employee.getId());
+        record.setDepartmentId(employee.getDepartmentId());
         record.setPointsDelta(pointsDelta);
         record.setCumulativePointsDelta(cumulativeDelta);
         record.setType(type);

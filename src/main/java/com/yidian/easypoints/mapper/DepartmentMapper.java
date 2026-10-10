@@ -19,4 +19,13 @@ public interface DepartmentMapper {
 
     // 返回集合中真实存在的部门 ID 子集（通讯录同步前校验 departmentId 是否存在）
     List<Long> selectExistingIds(@Param("ids") Collection<Long> ids);
+
+    // 按企微部门 ID 查询部门（拉取通讯录 upsert 定位）
+    DepartmentEntity selectByWecomDepartmentId(@Param("wecomDepartmentId") Long wecomDepartmentId);
+
+    // 新增部门（拉取通讯录插入分支；parent 可为 NULL 先落库再挂父）
+    int insertDepartment(DepartmentEntity department);
+
+    // 更新部门名称与上级（拉取通讯录更新分支）
+    int updateContact(@Param("id") Long id, @Param("name") String name, @Param("parentId") Long parentId);
 }

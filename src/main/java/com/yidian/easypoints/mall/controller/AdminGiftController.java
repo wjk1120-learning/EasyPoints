@@ -4,6 +4,7 @@ import com.yidian.easypoints.auth.annotation.CurrentAdmin;
 import com.yidian.easypoints.auth.annotation.RequireContentAdmin;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.mall.pojo.dto.GiftSaveDto;
+import com.yidian.easypoints.mall.pojo.dto.GiftStockAdjustDto;
 import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
 import com.yidian.easypoints.mall.service.GiftService;
 import com.yidian.easypoints.common.response.BaseResult;
@@ -64,6 +65,15 @@ public class AdminGiftController {
     @RequireContentAdmin(msg = "无权操作礼品")
     public BaseResult<GiftEntity> unpublish(@PathVariable long id, @CurrentAdmin AdminIdentity admin) {
         return BaseResult.success(giftService.unpublish(id, admin));
+    }
+
+    // 调整库存（`{delta}` 相对增减：正=补货、负=减库存；编辑接口不覆盖库存）
+    @PostMapping("/{id}/stock")
+    @RequireContentAdmin(msg = "无权操作礼品")
+    public BaseResult<GiftEntity> adjustStock(@PathVariable long id,
+                                              @RequestBody GiftStockAdjustDto dto,
+                                              @CurrentAdmin AdminIdentity admin) {
+        return BaseResult.success(giftService.adjustStock(id, dto == null ? null : dto.getDelta(), admin));
     }
 
     // 上传封面（multipart 字段名 file）

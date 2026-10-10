@@ -12,7 +12,7 @@ public class GiftSaveDto {
     // 兑换所需实时积分（必填、正数）
     private Integer pointsCost;
 
-    // 库存（必填、非负）
+    // 库存（新建可空默认 0、非负；编辑时忽略——库存变更走 /admin/mall/gifts/{id}/stock 相对增减）
     private Integer stock;
 
     // 上架状态（active/inactive；可空默认 active）

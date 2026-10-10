@@ -8,17 +8,23 @@
         values (#{name}, #{pointsCost}, #{stock}, #{status}, #{limitPerUser}, #{coverImageUrl})
     </insert>
 
-    <!--  修改礼品（动态更新非空传入字段；id 不可改）  -->
+    <!--  修改礼品（动态更新非空传入字段；id 不可改；不含库存——库存仅走 updateStock/adjustStock，防与并发兑换互相覆盖）  -->
     <update id="update" parameterType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
         update gifts
         <set>
             <if test="name != null">name = #{name},</if>
             <if test="pointsCost != null">points_cost = #{pointsCost},</if>
-            <if test="stock != null">stock = #{stock},</if>
             <if test="status != null">status = #{status},</if>
             limit_per_user = #{limitPerUser},
         </set>
         where id = #{id}
+    </update>
+
+    <!--  库存相对增减（原子条件更新：调整后不能为负；与下单行锁天然不冲突）  -->
+    <update id="adjustStock">
+        update gifts
+        set stock = stock + #{delta}
+        where id = #{id} and stock + #{delta} >= 0
     </update>
 
     <!--  修改礼品上下架状态  -->

@@ -118,13 +118,17 @@
         </where>
     </select>
 
-    <!--  查询员工导出全量行（xlsx，辖内裁剪，创建倒序；行带部门名）  -->
-    <select id="selectExportRows" resultType="com.yidian.easypoints.common.pojo.vo.EmployeeVo">
+    <!--  查询员工导出行（xlsx；同列表筛选 keyword/部门/状态 + 辖内裁剪，创建倒序，不分页；行带部门名）  -->
+    <select id="selectExportRows" parameterType="com.yidian.easypoints.common.pojo.dto.EmployeePageQuery"
+            resultType="com.yidian.easypoints.common.pojo.vo.EmployeeVo">
         select e.id, e.wecom_user_id, e.name, e.department_id, d.name as department_name,
                e.points_balance, e.cumulative_points, e.status, e.created_at
         from employees e
         left join departments d on d.id = e.department_id
         <where>
+            <if test="keyword != null and keyword != ''">and e.name like concat('%', #{keyword}, '%')</if>
+            <if test="departmentId != null">and e.department_id = #{departmentId}</if>
+            <if test="status != null and status != ''">and e.status = #{status}</if>
             <if test="deptIds != null">
                 and e.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>

@@ -47,13 +47,14 @@
 | 方法 路径 | 权限 | 说明 |
 | --- | --- | --- |
 | GET /admin/mall/gifts | 内容管理员 | 全量含 inactive |
-| POST /admin/mall/gifts ／ PUT /admin/mall/gifts/{id} | 内容管理员 | 新建/编辑（400 礼品参数不合法；404 礼品不存在） |
+| POST /admin/mall/gifts ／ PUT /admin/mall/gifts/{id} | 内容管理员 | 新建/编辑（stock 新建可空默认 0；编辑不覆盖库存；400 礼品参数不合法；404 礼品不存在） |
+| POST /admin/mall/gifts/{id}/stock | 内容管理员 | `{delta}` 库存相对增减（正=补货、负=减库存；非零 400、调整后为负 400） |
 | POST /admin/mall/gifts/{id}/publish ／ /unpublish | 内容管理员 | 上下架 |
 | POST /admin/mall/gifts/{id}/cover | 内容管理员 | multipart `file` 封面上传（仅图片/≤5MB） |
 | GET /miniapp/mall/gifts | 员工 | 仅上架礼品 |
 | POST /miniapp/orders | 员工 | `{giftId}` 下单：幂等锁 10s + 行锁防超兑 + 单人限兑（仅扣实时积分）→ 201 |
 | GET /miniapp/orders | 员工 | 本人订单（status 可选） |
-| GET /admin/orders ✔ | 管理端（裁剪） | status/employeeId/createdAfter |
+| GET /admin/orders ✔ | 管理端（裁剪） | status/employeeId/createdAfter/createdBefore（时间开区间） |
 | POST /admin/orders/{id}/status | 管理端（辖内） | 状态机流转；rejected/cancelled 必填备注且同事务退分+回补库存 |
 
 ## 5. 任务
@@ -66,7 +67,7 @@
 | POST /miniapp/task-claims/{id}/submit | 员工 | 提交成果（text + evidenceImages ≤9） |
 | GET /admin/tasks ✔ ／ POST /admin/tasks ／ PUT /admin/tasks/{id} | 内容管理员 | 任务分页/新建/编辑 |
 | POST /admin/tasks/{id}/publish ／ /unpublish ／ DELETE /admin/tasks/{id} | 内容管理员 | 上下架/软删除（均返回 Task） |
-| GET /admin/task-claims ✔ | 管理端（裁剪） | status/employeeId/createdAfter（待办=submitted） |
+| GET /admin/task-claims ✔ | 管理端（裁剪） | status/employeeId/createdAfter/createdBefore（待办=submitted） |
 | POST /admin/task-claims/{id}/review | 管理端（辖内） | approved=双积分入账；rejected 必填备注（可申诉） |
 
 ## 6. 积分申请
@@ -119,6 +120,7 @@
 | POST /admin/outbox/{id}/retry ／ /retry-failed | 管理端（辖内） | 人工重试：单条返回更新后的消息对象；批量返回 `{count:N}` |
 | POST /admin/wecom/dispatch-messages | 管理端 | 手动触发一轮派发 → `{sent,failed}` |
 | POST /admin/wecom/sync-contacts | 管理端 | `{contacts:[{wecomUserId,name,departmentId}]}` upsert（不自动置 inactive） |
+| POST /admin/wecom/pull-contacts | 管理端 | 一键从企微拉取通讯录：先按 `wecom_department_id` upsert 部门树，再按 `wecom_user_id` upsert 员工（主部门映射，回退根部门）→ `{departmentsCreated,departmentsUpdated,employeesCreated,employeesUpdated}`；凭据未配置 503、拉取失败 502、不自动置 inactive |
 
 ## 11. 员工管理 / 工作台 / 日志 / 上传
 
@@ -127,8 +129,8 @@
 | GET /admin/employees ✔ | 管理端（裁剪） | keyword（姓名模糊）/departmentId/status |
 | GET /admin/badges ／ POST /admin/badges/mark-seen | 管理端 | 四类待办数 / 已看时间（部门管理员辖内裁剪） |
 | GET /admin/dashboard/summary | 管理端 | 员工/礼品/任务数 + 四类待办（辖内裁剪） |
-| GET /admin/operation-logs ✔ | 管理端 | action/actorId 筛选；行内富化（actionText/actorText/businessSummary/traceId） |
-| GET /admin/reports/employees.xlsx ／ orders.xlsx ／ task-claims.xlsx | 管理端（裁剪） | 三类全量导出 |
+| GET /admin/operation-logs ✔ | 管理端 | action/actorId/createdAfter/createdBefore（时间开区间）筛选；行内富化（actionText/actorText/businessSummary/traceId） |
+| GET /admin/reports/employees.xlsx ／ orders.xlsx ／ task-claims.xlsx | 管理端（裁剪） | 三类导出带筛选：employees=keyword/departmentId/status；orders/task-claims=status/employeeId/createdAfter/createdBefore |
 | POST /miniapp/uploads | 员工 | multipart `file` 佐证图片 → 201 `{url}`（仅图片/≤5MB） |
 | GET /uploads/** | 公开 | 静态读取（穿越防护 + 一年强缓存；404 `{"message":"文件不存在"}`） |
 

@@ -15,6 +15,7 @@ import com.yidian.easypoints.system.util.OperationLogEnricher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -38,13 +39,15 @@ public class OperationLogQueryServiceImpl implements OperationLogQueryService {
 
     // 日志分页 + 富化
     @Override
-    public PageResult<OpLogVo> page(String action, String actorId, Integer page, Integer pageSize) {
+    public PageResult<OpLogVo> page(String action, String actorId, Instant createdAfter, Instant createdBefore,
+                                    Integer page, Integer pageSize) {
         PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
-        List<OperationLogEntity> rows = operationLogMapper.selectPage(action, actorId, window.offset(), window.pageSize());
+        List<OperationLogEntity> rows = operationLogMapper.selectPage(action, actorId, createdAfter, createdBefore,
+                window.offset(), window.pageSize());
         Map<Long, String> employeeNames = loadEmployeeNames(rows);
         Map<Long, String> adminNames = loadAdminNames(rows);
         List<OpLogVo> enriched = rows.stream().map(row -> enrich(row, employeeNames, adminNames)).toList();
-        return PageResult.of(operationLogMapper.countPage(action, actorId), enriched);
+        return PageResult.of(operationLogMapper.countPage(action, actorId, createdAfter, createdBefore), enriched);
     }
 
     // 单行富化

@@ -78,7 +78,7 @@
         <if test="status != null and status != ''">and status = #{status}</if>
     </select>
 
-    <!--  分页查询管理端任务领取（状态/员工/createdAfter + 辖内裁剪，创建倒序）  -->
+    <!--  分页查询管理端任务领取（状态/员工/时间开区间 (after,before) + 辖内裁剪，创建倒序）  -->
     <select id="selectPageAdmin" parameterType="com.yidian.easypoints.task.pojo.dto.TaskClaimAdminQuery"
             resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
         select tc.id, tc.task_id, tc.employee_id, tc.status, tc.submitted_text, tc.evidence_images, tc.review_remark,
@@ -91,6 +91,7 @@
             <if test="status != null and status != ''">and tc.status = #{status}</if>
             <if test="employeeId != null">and tc.employee_id = #{employeeId}</if>
             <if test="createdAfter != null">and tc.created_at &gt; #{createdAfter}</if>
+            <if test="createdBefore != null">and tc.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">
                 and e.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
@@ -109,6 +110,7 @@
             <if test="status != null and status != ''">and tc.status = #{status}</if>
             <if test="employeeId != null">and tc.employee_id = #{employeeId}</if>
             <if test="createdAfter != null">and tc.created_at &gt; #{createdAfter}</if>
+            <if test="createdBefore != null">and tc.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">
                 and e.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
@@ -128,8 +130,9 @@
         </if>
     </select>
 
-    <!--  查询任务领取导出全量行（xlsx，辖内裁剪，创建倒序）  -->
-    <select id="selectExportRows" resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
+    <!--  查询任务领取导出行（xlsx；同列表筛选条件 + 辖内裁剪，创建倒序，不分页）  -->
+    <select id="selectExportRows" parameterType="com.yidian.easypoints.task.pojo.dto.TaskClaimAdminQuery"
+            resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
         select tc.id, tc.task_id, tc.employee_id, tc.status, tc.submitted_text, tc.evidence_images, tc.review_remark,
                tc.reviewer_id, tc.reviewed_at, tc.created_at, tc.updated_at,
                e.name as employee_name, t.name as task_name, t.reward_points
@@ -137,6 +140,10 @@
         join employees e on e.id = tc.employee_id
         join tasks t on t.id = tc.task_id
         <where>
+            <if test="status != null and status != ''">and tc.status = #{status}</if>
+            <if test="employeeId != null">and tc.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and tc.created_at &gt; #{createdAfter}</if>
+            <if test="createdBefore != null">and tc.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">
                 and e.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>

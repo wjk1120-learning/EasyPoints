@@ -2,6 +2,7 @@ package com.yidian.easypoints.mall.controller;
 
 import com.yidian.easypoints.auth.annotation.CurrentAdmin;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
+import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.mall.pojo.dto.OrderStatusDto;
 import com.yidian.easypoints.mall.pojo.entity.OrderEntity;
 import com.yidian.easypoints.mall.pojo.vo.OrderVo;
@@ -19,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 
-// 管理端订单审核（部门裁剪；createdAfter 角标增量口径）
+// 管理端订单审核（部门裁剪；createdAfter 角标增量口径，createdBefore 时间范围上界）
 @RestController
 @RequestMapping("/admin/orders")
 @RequiredArgsConstructor
@@ -27,16 +28,17 @@ public class AdminOrderController {
 
     private final OrderService orderService;
 
-    // 订单分页（status/employeeId/createdAfter）
+    // 订单分页（status/employeeId/时间开区间 createdAfter/createdBefore）
     @GetMapping
     public BaseResult<PageResult<OrderVo>> page(@CurrentAdmin AdminIdentity admin,
                                                 @RequestParam(required = false) String status,
                                                 @RequestParam(required = false) Long employeeId,
                                                 @RequestParam(required = false) String createdAfter,
+                                                @RequestParam(required = false) String createdBefore,
                                                 @RequestParam(required = false) Integer page,
                                                 @RequestParam(required = false) Integer pageSize) {
-        Instant after = createdAfter == null || createdAfter.isBlank() ? null : Instant.parse(createdAfter);
-        return BaseResult.success(orderService.adminPage(admin, status, employeeId, after, page, pageSize));
+        return BaseResult.success(orderService.adminPage(admin, status, employeeId,
+                parseInstant(createdAfter), parseInstant(createdBefore), page, pageSize));
     }
 
     // 订单状态流转（驳回/取消必填备注且退分+回补库存）
@@ -44,5 +46,17 @@ public class AdminOrderController {
     public BaseResult<OrderEntity> changeStatus(@CurrentAdmin AdminIdentity admin, @PathVariable long id,
                                                 @RequestBody OrderStatusDto dto) {
         return BaseResult.success(orderService.changeStatus(admin, id, dto));
+    }
+
+    // ISO-8601 时间参数解析（空串放行；非法值 400 而非 500）
+    private Instant parseInstant(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(value.trim());
+        } catch (Exception e) {
+            throw BusinessException.badRequest("参数格式不合法");
+        }
     }
 }

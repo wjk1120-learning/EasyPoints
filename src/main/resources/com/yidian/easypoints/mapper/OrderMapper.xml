@@ -32,7 +32,7 @@
         order by created_at desc, id desc
     </select>
 
-    <!--  分页查询管理端订单（状态/员工/createdAfter + 辖内裁剪，创建倒序；行带员工名）  -->
+    <!--  分页查询管理端订单（状态/员工/时间开区间 (after,before) + 辖内裁剪，创建倒序；行带员工名）  -->
     <select id="selectPage" parameterType="com.yidian.easypoints.mall.pojo.dto.OrderAdminQuery"
             resultType="com.yidian.easypoints.mall.pojo.vo.OrderVo">
         select o.id, o.employee_id, o.gift_id, o.gift_name, o.points_cost, o.status, o.review_remark,
@@ -43,6 +43,7 @@
             <if test="status != null and status != ''">and o.status = #{status}</if>
             <if test="employeeId != null">and o.employee_id = #{employeeId}</if>
             <if test="createdAfter != null">and o.created_at &gt; #{createdAfter}</if>
+            <if test="createdBefore != null">and o.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">
                 and e.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
@@ -61,6 +62,7 @@
             <if test="status != null and status != ''">and o.status = #{status}</if>
             <if test="employeeId != null">and o.employee_id = #{employeeId}</if>
             <if test="createdAfter != null">and o.created_at &gt; #{createdAfter}</if>
+            <if test="createdBefore != null">and o.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">
                 and e.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
@@ -96,13 +98,18 @@
         </if>
     </select>
 
-    <!--  查询订单导出全量行（xlsx，辖内裁剪，创建倒序）  -->
-    <select id="selectExportRows" resultType="com.yidian.easypoints.mall.pojo.vo.OrderVo">
+    <!--  查询订单导出行（xlsx；同列表筛选条件 + 辖内裁剪，创建倒序，不分页）  -->
+    <select id="selectExportRows" parameterType="com.yidian.easypoints.mall.pojo.dto.OrderAdminQuery"
+            resultType="com.yidian.easypoints.mall.pojo.vo.OrderVo">
         select o.id, o.employee_id, o.gift_id, o.gift_name, o.points_cost, o.status, o.review_remark,
                o.created_at, o.updated_at, e.name as employee_name
         from orders o
         join employees e on e.id = o.employee_id
         <where>
+            <if test="status != null and status != ''">and o.status = #{status}</if>
+            <if test="employeeId != null">and o.employee_id = #{employeeId}</if>
+            <if test="createdAfter != null">and o.created_at &gt; #{createdAfter}</if>
+            <if test="createdBefore != null">and o.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">
                 and e.department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>

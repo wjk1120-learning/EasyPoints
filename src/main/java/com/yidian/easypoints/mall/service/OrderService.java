@@ -20,9 +20,9 @@ public interface OrderService {
     // 我的订单（创建倒序；status 可选）
     List<OrderEntity> myList(long employeeId, String status);
 
-    // 管理端订单分页（部门裁剪；createdAfter 角标增量口径）
+    // 管理端订单分页（部门裁剪；status/employeeId/时间开区间 (after,before)）
     PageResult<OrderVo> adminPage(AdminIdentity admin, String status, Long employeeId, Instant createdAfter,
-                                  Integer page, Integer pageSize);
+                                  Instant createdBefore, Integer page, Integer pageSize);
 
     // 状态流转（状态机校验；rejected/cancelled 必填备注且触发退分+回补库存）
     OrderEntity changeStatus(AdminIdentity admin, long orderId, OrderStatusDto dto);

@@ -14,6 +14,9 @@ public class PointRecordEntity {
     // 员工 ID（关联 employees.id）
     private Long employeeId;
 
+    // 入账时员工直属部门快照（报表按此归组，调岗不改写历史；不建外键）
+    private Long departmentId;
+
     // 对实时积分的影响（非零）
     private Integer pointsDelta;
 

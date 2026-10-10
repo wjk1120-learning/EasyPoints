@@ -4,6 +4,7 @@ import com.alibaba.excel.EasyExcel;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.auth.service.RbacService;
 import com.yidian.easypoints.common.exception.BusinessException;
+import com.yidian.easypoints.common.pojo.dto.EmployeePageQuery;
 import com.yidian.easypoints.common.pojo.entity.DepartmentEntity;
 import com.yidian.easypoints.common.pojo.vo.EmployeeVo;
 import com.yidian.easypoints.common.util.PageUtil;
@@ -12,6 +13,7 @@ import com.yidian.easypoints.mapper.EmployeeMapper;
 import com.yidian.easypoints.mapper.OrderMapper;
 import com.yidian.easypoints.mapper.TaskClaimMapper;
 import com.yidian.easypoints.mall.enums.OrderStatus;
+import com.yidian.easypoints.mall.pojo.dto.OrderAdminQuery;
 import com.yidian.easypoints.mall.pojo.vo.OrderVo;
 import com.yidian.easypoints.point.pojo.dto.AdminReportQuery;
 import com.yidian.easypoints.point.pojo.vo.PointRecordReportVo;
@@ -23,6 +25,7 @@ import com.yidian.easypoints.system.pojo.vo.PointRecordExportRow;
 import com.yidian.easypoints.system.pojo.vo.TaskClaimExportRow;
 import com.yidian.easypoints.system.service.ReportExportService;
 import com.yidian.easypoints.task.enums.ClaimStatus;
+import com.yidian.easypoints.task.pojo.dto.TaskClaimAdminQuery;
 import com.yidian.easypoints.task.pojo.vo.TaskClaimVo;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -31,13 +34,14 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// 报表导出实现：全量行查询在 SQL 完成（辖内裁剪）；部门名批量映射；xlsx 流式写出
+// 报表导出实现：全量行查询在 SQL 完成（筛选条件 + 辖内裁剪）；部门名批量映射；xlsx 流式写出
 @Service
 @RequiredArgsConstructor
 public class ReportExportServiceImpl implements ReportExportService {
@@ -89,10 +93,16 @@ public class ReportExportServiceImpl implements ReportExportService {
         write(response, "point-records", PointRecordExportRow.class, "积分流水", exportRows);
     }
 
-    // 员工导出
+    // 员工导出（keyword/departmentId/status 筛选，同员工列表口径）
     @Override
-    public void exportEmployees(AdminIdentity admin, HttpServletResponse response) {
-        List<EmployeeExportRow> rows = employeeMapper.selectExportRows(rbacService.scopedDeptIds(admin)).stream()
+    public void exportEmployees(AdminIdentity admin, String keyword, Long departmentId, String status,
+                                HttpServletResponse response) {
+        EmployeePageQuery query = new EmployeePageQuery();
+        query.setKeyword(keyword == null || keyword.isBlank() ? null : keyword.trim());
+        query.setDepartmentId(departmentId);
+        query.setStatus(status);
+        query.setDeptIds(rbacService.scopedDeptIds(admin));
+        List<EmployeeExportRow> rows = employeeMapper.selectExportRows(query).stream()
                 .map(vo -> {
                     EmployeeExportRow row = new EmployeeExportRow();
                     row.setName(vo.getName());
@@ -105,17 +115,24 @@ public class ReportExportServiceImpl implements ReportExportService {
         write(response, "employees", EmployeeExportRow.class, "员工", rows);
     }
 
-    // 订单导出
+    // 订单导出（status/employeeId/时间开区间筛选，同订单列表口径）
     @Override
-    public void exportOrders(AdminIdentity admin, HttpServletResponse response) {
-        List<OrderExportRow> rows = orderMapper.selectExportRows(rbacService.scopedDeptIds(admin)).stream()
+    public void exportOrders(AdminIdentity admin, String status, Long employeeId, Instant createdAfter,
+                             Instant createdBefore, HttpServletResponse response) {
+        OrderAdminQuery query = new OrderAdminQuery();
+        query.setStatus(status);
+        query.setEmployeeId(employeeId);
+        query.setCreatedAfter(createdAfter);
+        query.setCreatedBefore(createdBefore);
+        query.setDeptIds(rbacService.scopedDeptIds(admin));
+        List<OrderExportRow> rows = orderMapper.selectExportRows(query).stream()
                 .map(vo -> {
                     OrderExportRow row = new OrderExportRow();
                     row.setEmployeeName(vo.getEmployeeName());
                     row.setGiftName(vo.getGiftName());
                     row.setPointsCost(vo.getPointsCost());
-                    OrderStatus status = OrderStatus.fromCode(vo.getStatus());
-                    row.setStatus(status == null ? vo.getStatus() : status.getText());
+                    OrderStatus orderStatus = OrderStatus.fromCode(vo.getStatus());
+                    row.setStatus(orderStatus == null ? vo.getStatus() : orderStatus.getText());
                     row.setReviewRemark(vo.getReviewRemark());
                     row.setCreatedAt(String.valueOf(vo.getCreatedAt()));
                     return row;
@@ -123,20 +140,27 @@ public class ReportExportServiceImpl implements ReportExportService {
         write(response, "orders", OrderExportRow.class, "兑换订单", rows);
     }
 
-    // 任务领取导出
+    // 任务领取导出（status/employeeId/时间开区间筛选，同领取列表口径）
     @Override
-    public void exportTaskClaims(AdminIdentity admin, HttpServletResponse response) {
-        List<TaskClaimExportRow> rows = taskClaimMapper.selectExportRows(rbacService.scopedDeptIds(admin)).stream()
+    public void exportTaskClaims(AdminIdentity admin, String status, Long employeeId, Instant createdAfter,
+                                 Instant createdBefore, HttpServletResponse response) {
+        TaskClaimAdminQuery query = new TaskClaimAdminQuery();
+        query.setStatus(status);
+        query.setEmployeeId(employeeId);
+        query.setCreatedAfter(createdAfter);
+        query.setCreatedBefore(createdBefore);
+        query.setDeptIds(rbacService.scopedDeptIds(admin));
+        List<TaskClaimExportRow> rows = taskClaimMapper.selectExportRows(query).stream()
                 .map(vo -> {
                     TaskClaimExportRow row = new TaskClaimExportRow();
                     row.setEmployeeName(vo.getEmployeeName());
                     row.setTaskName(vo.getTaskName());
                     row.setRewardPoints(vo.getRewardPoints());
-                    ClaimStatus status = ClaimStatus.APPROVED.getCode().equals(vo.getStatus()) ? ClaimStatus.APPROVED
+                    ClaimStatus claimStatus = ClaimStatus.APPROVED.getCode().equals(vo.getStatus()) ? ClaimStatus.APPROVED
                             : ClaimStatus.REJECTED.getCode().equals(vo.getStatus()) ? ClaimStatus.REJECTED
                             : ClaimStatus.SUBMITTED.getCode().equals(vo.getStatus()) ? ClaimStatus.SUBMITTED
                             : ClaimStatus.CLAIMED;
-                    row.setStatus(status.getText());
+                    row.setStatus(claimStatus.getText());
                     row.setReviewRemark(vo.getReviewRemark());
                     // 表无独立提交时间列，以 updated_at 近似（提交/审核均会刷新，取最后一次变更）
                     row.setSubmittedAt(String.valueOf(vo.getUpdatedAt()));
