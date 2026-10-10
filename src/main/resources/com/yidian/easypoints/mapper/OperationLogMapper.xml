@@ -15,6 +15,16 @@
         <where>
             <if test="action != null and action != ''">and action = #{action}</if>
             <if test="actorId != null and actorId != ''">and actor_id = #{actorId}</if>
+            <if test="type != null and type != ''">
+                <choose>
+                    <when test="type == 'points'">and action like 'point_record.%'</when>
+                    <when test="type == 'review'">and (action like 'order.%' or action = 'application.reviewed' or action = 'task.reviewed')</when>
+                    <when test="type == 'appeal'">and action like 'appeal.%'</when>
+                    <when test="type == 'gift_task'">and (action like 'gift.%' or (action like 'task.%' and action != 'task.reviewed'))</when>
+                    <when test="type == 'vote'">and action like 'vote.%'</when>
+                    <when test="type == 'system'">and (action like 'auth.%' or action like 'outbox.%' or action like 'wecom.%' or action = 'rules.updated' or action = 'rule.updated')</when>
+                </choose>
+            </if>
             <if test="createdAfter != null">and created_at &gt; #{createdAfter}</if>
             <if test="createdBefore != null">and created_at &lt; #{createdBefore}</if>
         </where>
@@ -29,6 +39,16 @@
         <where>
             <if test="action != null and action != ''">and action = #{action}</if>
             <if test="actorId != null and actorId != ''">and actor_id = #{actorId}</if>
+            <if test="type != null and type != ''">
+                <choose>
+                    <when test="type == 'points'">and action like 'point_record.%'</when>
+                    <when test="type == 'review'">and (action like 'order.%' or action = 'application.reviewed' or action = 'task.reviewed')</when>
+                    <when test="type == 'appeal'">and action like 'appeal.%'</when>
+                    <when test="type == 'gift_task'">and (action like 'gift.%' or (action like 'task.%' and action != 'task.reviewed'))</when>
+                    <when test="type == 'vote'">and action like 'vote.%'</when>
+                    <when test="type == 'system'">and (action like 'auth.%' or action like 'outbox.%' or action like 'wecom.%' or action = 'rules.updated' or action = 'rule.updated')</when>
+                </choose>
+            </if>
             <if test="createdAfter != null">and created_at &gt; #{createdAfter}</if>
             <if test="createdBefore != null">and created_at &lt; #{createdBefore}</if>
         </where>

@@ -73,4 +73,11 @@ public class AdminTaskController {
     public BaseResult<TaskEntity> delete(@PathVariable long id, @CurrentAdmin AdminIdentity admin) {
         return BaseResult.success(taskService.delete(id, admin));
     }
+
+    // 软删除（管理端文档契约路由，与 DELETE 等价；历史领取保留）
+    @PostMapping("/{id}/delete")
+    @RequireContentAdmin
+    public BaseResult<TaskEntity> deleteByPost(@PathVariable long id, @CurrentAdmin AdminIdentity admin) {
+        return BaseResult.success(taskService.delete(id, admin));
+    }
 }

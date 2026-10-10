@@ -11,7 +11,7 @@
     <!--  按主键查询领取记录  -->
     <select id="selectById" resultType="com.yidian.easypoints.task.pojo.entity.TaskClaimEntity">
         select id, task_id, employee_id, status, submitted_text, evidence_images, review_remark,
-               reviewer_id, reviewed_at, created_at, updated_at
+               reviewer_id, reviewed_at, submitted_at, created_at, updated_at
         from task_claims
         where id = #{id}
     </select>
@@ -19,7 +19,7 @@
     <!--  按主键锁行查询领取记录（审核事务内防重复入账）  -->
     <select id="selectByIdForUpdate" resultType="com.yidian.easypoints.task.pojo.entity.TaskClaimEntity">
         select id, task_id, employee_id, status, submitted_text, evidence_images, review_remark,
-               reviewer_id, reviewed_at, created_at, updated_at
+               reviewer_id, reviewed_at, submitted_at, created_at, updated_at
         from task_claims
         where id = #{id}
         for update
@@ -28,7 +28,7 @@
     <!--  按主键 + 员工查询领取记录（提交前校验仅本人）  -->
     <select id="selectByIdAndEmployee" resultType="com.yidian.easypoints.task.pojo.entity.TaskClaimEntity">
         select id, task_id, employee_id, status, submitted_text, evidence_images, review_remark,
-               reviewer_id, reviewed_at, created_at, updated_at
+               reviewer_id, reviewed_at, submitted_at, created_at, updated_at
         from task_claims
         where id = #{id} and employee_id = #{employeeId}
     </select>
@@ -45,7 +45,7 @@
     <!--  员工提交成果（状态置 submitted + 文字与佐证图片）  -->
     <update id="updateSubmit">
         update task_claims
-        set status = 'submitted', submitted_text = #{submittedText}, evidence_images = #{evidenceImages}
+        set status = 'pending_review', submitted_text = #{submittedText}, evidence_images = #{evidenceImages}, submitted_at = now()
         where id = #{id}
     </update>
 
@@ -59,14 +59,14 @@
     <!--  分页查询员工"我的任务"（创建倒序；行内带任务快照，含已下架/删除任务历史）  -->
     <select id="selectByEmployeePage" resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
         select tc.id, tc.task_id, tc.employee_id, tc.status, tc.submitted_text, tc.evidence_images, tc.review_remark,
-               tc.reviewer_id, tc.reviewed_at, tc.created_at, tc.updated_at,
+               tc.reviewer_id, tc.reviewed_at, tc.submitted_at, tc.created_at, tc.updated_at,
                e.name as employee_name, t.name as task_name, t.reward_points
         from task_claims tc
         join employees e on e.id = tc.employee_id
         join tasks t on t.id = tc.task_id
         where tc.employee_id = #{employeeId}
         <if test="status != null and status != ''">and tc.status = #{status}</if>
-        order by tc.created_at desc, tc.id desc
+        order by case when tc.status = 'pending_review' then 0 else 1 end, tc.created_at desc, tc.id desc
         limit #{offset}, #{size}
     </select>
 
@@ -82,7 +82,7 @@
     <select id="selectPageAdmin" parameterType="com.yidian.easypoints.task.pojo.dto.TaskClaimAdminQuery"
             resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
         select tc.id, tc.task_id, tc.employee_id, tc.status, tc.submitted_text, tc.evidence_images, tc.review_remark,
-               tc.reviewer_id, tc.reviewed_at, tc.created_at, tc.updated_at,
+               tc.reviewer_id, tc.reviewed_at, tc.submitted_at, tc.created_at, tc.updated_at,
                e.name as employee_name, t.name as task_name, t.reward_points
         from task_claims tc
         join employees e on e.id = tc.employee_id
@@ -90,6 +90,7 @@
         <where>
             <if test="status != null and status != ''">and tc.status = #{status}</if>
             <if test="employeeId != null">and tc.employee_id = #{employeeId}</if>
+            <if test="taskId != null">and tc.task_id = #{taskId}</if>
             <if test="createdAfter != null">and tc.created_at &gt; #{createdAfter}</if>
             <if test="createdBefore != null">and tc.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">
@@ -97,7 +98,7 @@
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
             </if>
         </where>
-        order by tc.created_at desc, tc.id desc
+        order by case when tc.status = 'pending_review' then 0 else 1 end, tc.created_at desc, tc.id desc
         limit #{offset}, #{size}
     </select>
 
@@ -109,6 +110,7 @@
         <where>
             <if test="status != null and status != ''">and tc.status = #{status}</if>
             <if test="employeeId != null">and tc.employee_id = #{employeeId}</if>
+            <if test="taskId != null">and tc.task_id = #{taskId}</if>
             <if test="createdAfter != null">and tc.created_at &gt; #{createdAfter}</if>
             <if test="createdBefore != null">and tc.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">
@@ -123,7 +125,7 @@
         select count(*)
         from task_claims tc
         join employees e on e.id = tc.employee_id
-        where tc.status = 'submitted'
+        where tc.status = 'pending_review'
         <if test="deptIds != null">
             and e.department_id in
             <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
@@ -134,7 +136,7 @@
     <select id="selectExportRows" parameterType="com.yidian.easypoints.task.pojo.dto.TaskClaimAdminQuery"
             resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimVo">
         select tc.id, tc.task_id, tc.employee_id, tc.status, tc.submitted_text, tc.evidence_images, tc.review_remark,
-               tc.reviewer_id, tc.reviewed_at, tc.created_at, tc.updated_at,
+               tc.reviewer_id, tc.reviewed_at, tc.submitted_at, tc.created_at, tc.updated_at,
                e.name as employee_name, t.name as task_name, t.reward_points
         from task_claims tc
         join employees e on e.id = tc.employee_id
@@ -142,6 +144,7 @@
         <where>
             <if test="status != null and status != ''">and tc.status = #{status}</if>
             <if test="employeeId != null">and tc.employee_id = #{employeeId}</if>
+            <if test="taskId != null">and tc.task_id = #{taskId}</if>
             <if test="createdAfter != null">and tc.created_at &gt; #{createdAfter}</if>
             <if test="createdBefore != null">and tc.created_at &lt; #{createdBefore}</if>
             <if test="deptIds != null">

@@ -63,9 +63,9 @@ public class AdminAuthServiceImpl implements AdminAuthService {
         loginGuardService.clear(username, ip);
         TokenPairVo tokens = refreshTokenService.issueForLogin("admin", admin.getId(), admin.getRole(), ip);
         List<Long> departmentIds = adminDepartmentMapper.selectDepartmentIdsByAdminId(admin.getId());
-        return new AdminLoginVo(tokens.getAccessToken(), tokens.getRefreshToken(), tokens.getTokenType(),
-                tokens.getExpiresIn(), new AdminLoginVo.AdminBriefVo(admin.getId(), admin.getUsername(),
-                admin.getName(), admin.getRole(), departmentIds));
+        return new AdminLoginVo(tokens.getAccessToken(), tokens.getAccessToken(), tokens.getRefreshToken(),
+                tokens.getTokenType(), tokens.getExpiresIn(), new AdminLoginVo.AdminBriefVo(admin.getId(),
+                admin.getUsername(), admin.getName(), admin.getRole(), departmentIds));
     }
 
     // 统一 401

@@ -4,32 +4,24 @@ import com.alibaba.excel.annotation.ExcelProperty;
 import com.alibaba.excel.annotation.write.style.ColumnWidth;
 import lombok.Data;
 
-// 任务领取导出行（员工、任务、奖励积分、状态、审核备注、提交时间）
+// 任务审核记录导出行（定稿口径：任务领取人、状态、任务名称、任务成果）
 @Data
 @ColumnWidth(20)
 public class TaskClaimExportRow {
 
-    // 员工
-    @ExcelProperty("员工")
+    // 任务领取人（姓名）
+    @ExcelProperty("任务领取人")
     private String employeeName;
 
-    // 任务
-    @ExcelProperty("任务")
-    private String taskName;
-
-    // 奖励积分
-    @ExcelProperty("奖励积分")
-    private Integer rewardPoints;
-
-    // 状态（中文）
+    // 状态（进行中/待审核/已通过/已驳回）
     @ExcelProperty("状态")
     private String status;
 
-    // 审核备注
-    @ExcelProperty("审核备注")
-    private String reviewRemark;
+    // 任务名称
+    @ExcelProperty("任务名称")
+    private String taskName;
 
-    // 提交时间（ISO-Z；未提交为空）
-    @ExcelProperty("提交时间")
-    private String submittedAt;
+    // 任务成果（提交的成果说明）
+    @ExcelProperty("任务成果")
+    private String submittedText;
 }

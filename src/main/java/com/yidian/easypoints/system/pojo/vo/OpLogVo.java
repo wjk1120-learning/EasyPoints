@@ -31,6 +31,12 @@ public class OpLogVo {
     // 业务摘要（按 action 生成中文关键要素）
     private String businessSummary;
 
+    // 操作对象标签（按 action 提取，如 订单#12 / 礼品「保温杯」；文档契约字段）
+    private String targetLabel;
+
+    // 备注详情（从 payload 提取 remark/reviewRemark/resultRemark；文档契约字段）
+    private String remark;
+
     // 链路标识（trace-{YYYYMMDD}-{业务键}，仅含 [a-zA-Z0-9_-]）
     private String traceId;
 

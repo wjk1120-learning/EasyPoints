@@ -5,15 +5,18 @@ import lombok.Data;
 import java.time.Instant;
 import java.util.List;
 
-// 管理端任务领取分页/导出查询条件（status/employeeId/时间开区间 (after,before) + 部门裁剪）
+// 管理端任务记录分页/导出查询条件（status/employeeId/taskId/时间开区间 (after,before) + 部门裁剪）
 @Data
 public class TaskClaimAdminQuery {
 
-    // 领取状态筛选（claimed/submitted/approved/rejected；待办口径 submitted）
+    // 记录状态筛选（in_progress/pending_review/approved/rejected；待办口径 pending_review）
     private String status;
 
     // 员工 ID 精确筛选
     private Long employeeId;
+
+    // 任务 ID 精确筛选
+    private Long taskId;
 
     // 创建时间下界（过滤 created_at >；角标增量口径）
     private Instant createdAfter;

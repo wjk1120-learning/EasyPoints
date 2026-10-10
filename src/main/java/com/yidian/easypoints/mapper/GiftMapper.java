@@ -28,6 +28,9 @@ public interface GiftMapper {
     // 按主键查询礼品
     GiftEntity selectById(@Param("id") Long id);
 
+    // 统计同名礼品数（名称唯一校验：范围含已下架；excludeId 非空时编辑排除自身）
+    long countByName(@Param("name") String name, @Param("excludeId") Long excludeId);
+
     // 按主键锁行查询礼品（下单/退分事务内防超兑、防并发回补）
     GiftEntity selectByIdForUpdate(@Param("id") Long id);
 

@@ -39,15 +39,24 @@ public class BadgeServiceImpl implements BadgeService {
 
     private final RbacService rbacService;
 
-    // 四类待办数（申诉=两阶段待审合计、订单=pending_review、任务=submitted、申请=pending）
+    // 角标（文档契约聚合键 + 现有 4 键超集）：appealPending/exchangePending/taskPending/applicationPending
+    // 为各审核 Tab 待审数（前端可省去 4 次 pageSize=1 轮询）；unread 键沿用历史口径
     @Override
     public Map<String, Long> getBadges(AdminIdentity admin) {
         List<Long> deptIds = rbacService.scopedDeptIds(admin);
+        long appealPending = appealMapper.countPending(deptIds);
+        long orderPending = orderMapper.countPendingReview(deptIds);
+        long taskPending = taskClaimMapper.countSubmitted(deptIds);
+        long applicationPending = pointApplicationMapper.countPending(deptIds);
         Map<String, Long> badges = new LinkedHashMap<>();
-        badges.put("appealsUnread", appealMapper.countPending(deptIds));
-        badges.put("ordersUnread", orderMapper.countPendingReview(deptIds));
-        badges.put("tasksUnread", taskClaimMapper.countSubmitted(deptIds));
-        badges.put("applicationsUnread", pointApplicationMapper.countPending(deptIds));
+        badges.put("appealsUnread", appealPending);
+        badges.put("ordersUnread", orderPending);
+        badges.put("tasksUnread", taskPending);
+        badges.put("applicationsUnread", applicationPending);
+        badges.put("appealPending", appealPending);
+        badges.put("exchangePending", orderPending);
+        badges.put("taskPending", taskPending);
+        badges.put("applicationPending", applicationPending);
         return badges;
     }
 

@@ -4,6 +4,7 @@ import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.common.util.PageUtil;
+import com.yidian.easypoints.common.util.TimeUtil;
 import com.yidian.easypoints.mapper.OperationLogMapper;
 import com.yidian.easypoints.mapper.TaskClaimMapper;
 import com.yidian.easypoints.mapper.TaskMapper;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -51,14 +53,14 @@ public class TaskServiceImpl implements TaskService {
                 taskMapper.selectPageAdmin(status, window.offset(), window.pageSize()));
     }
 
-    // 新建任务
+    // 新建任务（文档契约：默认已下架）
     @Override
     @Transactional
     public TaskEntity create(TaskSaveDto dto, AdminIdentity admin) {
         validate(dto);
         TaskEntity task = new TaskEntity();
         applySave(task, dto);
-        task.setStatus(dto.getStatus() == null ? TaskStatus.DRAFT.getCode() : dto.getStatus());
+        task.setStatus(dto.getStatus() == null ? TaskStatus.UNPUBLISHED.getCode() : dto.getStatus());
         task.setCreatedBy(admin.id());
         taskMapper.insert(task);
         log("task.created", String.valueOf(admin.id()), Map.of("task", task));
@@ -82,7 +84,7 @@ public class TaskServiceImpl implements TaskService {
     @Transactional
     public TaskEntity publish(long id, AdminIdentity admin) {
         requireTask(id);
-        taskMapper.updateStatus(id, TaskStatus.ACTIVE.getCode());
+        taskMapper.updateStatus(id, TaskStatus.PUBLISHED.getCode());
         log("task.published", String.valueOf(admin.id()), Map.of("taskId", id));
         return taskMapper.selectById(id);
     }
@@ -92,7 +94,7 @@ public class TaskServiceImpl implements TaskService {
     @Transactional
     public TaskEntity unpublish(long id, AdminIdentity admin) {
         requireTask(id);
-        taskMapper.updateStatus(id, TaskStatus.INACTIVE.getCode());
+        taskMapper.updateStatus(id, TaskStatus.UNPUBLISHED.getCode());
         log("task.unpublished", String.valueOf(admin.id()), Map.of("taskId", id));
         return taskMapper.selectById(id);
     }
@@ -140,8 +142,8 @@ public class TaskServiceImpl implements TaskService {
     @Transactional
     public TaskClaimEntity claim(long employeeId, long taskId) {
         TaskEntity task = taskMapper.selectById(taskId);
-        // 不可领取（非 active/过期/不存在）统一 404
-        if (task == null || !TaskStatus.ACTIVE.getCode().equals(task.getStatus())) {
+        // 不可领取（非 published/过期/不存在）统一 404
+        if (task == null || !TaskStatus.PUBLISHED.getCode().equals(task.getStatus())) {
             throw BusinessException.notFound("任务不存在或已下架");
         }
         Instant now = Instant.now();
@@ -152,7 +154,7 @@ public class TaskServiceImpl implements TaskService {
         TaskClaimEntity claim = new TaskClaimEntity();
         claim.setTaskId(taskId);
         claim.setEmployeeId(employeeId);
-        claim.setStatus(ClaimStatus.CLAIMED.getCode());
+        claim.setStatus(ClaimStatus.IN_PROGRESS.getCode());
         try {
             taskClaimMapper.insert(claim);
         } catch (DuplicateKeyException e) {
@@ -171,14 +173,19 @@ public class TaskServiceImpl implements TaskService {
                 taskClaimMapper.selectByEmployeePage(employeeId, status, window.offset(), window.pageSize()));
     }
 
-    // 提交成果（仅本人且 claimed 状态）
+    // 提交成果（仅本人且 in_progress 状态；截止日后不可提交）
     @Override
     @Transactional
     public TaskClaimEntity submit(long employeeId, long claimId, TaskSubmitDto dto) {
         TaskClaimEntity claim = taskClaimMapper.selectByIdAndEmployee(claimId, employeeId);
         // 非本人或不存在或状态不可提交，统一 400
-        if (claim == null || !ClaimStatus.CLAIMED.getCode().equals(claim.getStatus())) {
+        if (claim == null || !ClaimStatus.IN_PROGRESS.getCode().equals(claim.getStatus())) {
             throw BusinessException.badRequest("当前状态不可提交");
+        }
+        // 截止日校验（文档契约：deadline 过后员工不可领取/提交）
+        TaskEntity task = taskMapper.selectById(claim.getTaskId());
+        if (task != null && task.getValidUntil() != null && task.getValidUntil().isBefore(Instant.now())) {
+            throw BusinessException.badRequest("任务已过截止时间，不可提交成果");
         }
         List<String> evidence = dto == null ? null : dto.getEvidenceImages();
         if (evidence != null && evidence.size() > MAX_EVIDENCE) {
@@ -192,7 +199,7 @@ public class TaskServiceImpl implements TaskService {
         return taskClaimMapper.selectById(claimId);
     }
 
-    // 任务参数校验（奖励必须为正；有效期起止有序）
+    // 任务参数校验（奖励必须为正；deadline/有效期起止有序）
     private void validate(TaskSaveDto dto) {
         if (dto == null || dto.getName() == null || dto.getName().isBlank()
                 || dto.getRewardPoints() == null || dto.getRewardPoints() <= 0
@@ -201,16 +208,28 @@ public class TaskServiceImpl implements TaskService {
                     && dto.getValidFrom().isAfter(dto.getValidUntil()))) {
             throw BusinessException.badRequest("参数格式不合法");
         }
+        if (dto.getDeadline() != null && !dto.getDeadline().isBlank()) {
+            try {
+                LocalDate.parse(dto.getDeadline().trim());
+            } catch (Exception e) {
+                throw BusinessException.badRequest("参数格式不合法");
+            }
+        }
     }
 
-    // 保存字段拷贝
+    // 保存字段拷贝（deadline → validUntil=当日 23:59:59 业务时区，优先于 validUntil 入参）
     private void applySave(TaskEntity task, TaskSaveDto dto) {
         task.setName(dto.getName().trim());
         task.setDescription(dto.getDescription());
         task.setRewardPoints(dto.getRewardPoints());
         task.setRequirement(dto.getRequirement());
         task.setValidFrom(dto.getValidFrom());
-        task.setValidUntil(dto.getValidUntil());
+        if (dto.getDeadline() != null && !dto.getDeadline().isBlank()) {
+            task.setValidUntil(LocalDate.parse(dto.getDeadline().trim())
+                    .atTime(23, 59, 59).atZone(TimeUtil.BUSINESS_ZONE).toInstant());
+        } else {
+            task.setValidUntil(dto.getValidUntil());
+        }
     }
 
     // 任务存在性校验

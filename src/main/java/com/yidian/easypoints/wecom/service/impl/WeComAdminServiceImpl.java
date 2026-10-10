@@ -4,6 +4,7 @@ import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.pojo.entity.DepartmentEntity;
 import com.yidian.easypoints.common.pojo.entity.EmployeeEntity;
+import com.yidian.easypoints.common.service.RedisLockService;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.mapper.DepartmentMapper;
 import com.yidian.easypoints.mapper.EmployeeMapper;
@@ -11,8 +12,8 @@ import com.yidian.easypoints.mapper.OperationLogMapper;
 import com.yidian.easypoints.notification.service.OutboxService;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import com.yidian.easypoints.wecom.config.WeComProperties;
-import com.yidian.easypoints.wecom.pojo.dto.ContactSyncDto;
 import com.yidian.easypoints.wecom.pojo.vo.ContactPullReportVo;
+import com.yidian.easypoints.wecom.pojo.vo.ContactSyncReportVo;
 import com.yidian.easypoints.wecom.service.WeComAdminService;
 import com.yidian.easypoints.wecom.service.WeComClient;
 import com.yidian.easypoints.wecom.service.WeComTokenService;
@@ -20,22 +21,28 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-// 企微管理端能力实现：推送同步日志 wecom.contacts_synced；拉取同步日志 wecom.contacts_pulled；手动派发日志 wecom.messages_dispatched
+// 企微管理端能力实现：一键同步日志 wecom.contacts_synced；拉取同步日志 wecom.contacts_pulled；手动派发日志 wecom.messages_dispatched
 @Service
 @RequiredArgsConstructor
 public class WeComAdminServiceImpl implements WeComAdminService {
 
     // 企微通讯录根部门固定 ID
     private static final long WECOM_ROOT_DEPARTMENT_ID = 1L;
+
+    // 同步互斥锁 TTL（秒）：覆盖 部门树+成员 两次全量拉取与落库的耗时上限，超时自动释放兜底
+    private static final long SYNC_LOCK_TTL_SECONDS = 600;
+
+    // 同步互斥锁 key
+    private static final String SYNC_LOCK_KEY = "easypoints:wecom:contacts-sync-lock";
 
     private final EmployeeMapper employeeMapper;
 
@@ -51,55 +58,58 @@ public class WeComAdminServiceImpl implements WeComAdminService {
 
     private final OperationLogMapper operationLogMapper;
 
-    // 通讯录同步（upsert：存在更新姓名/部门，不存在新建 active 双积分 0）
+    private final RedisLockService redisLockService;
+
+    // 一键拉取同步（管理端文档契约）：拉取 → upsert → 差异禁用 → 四计数
+    // 互斥锁防重入（进行中 400「同步进行中，请稍候」）；Redis 故障放行退化（upsert 幂等兜底）
     @Override
     @Transactional
-    public List<EmployeeEntity> syncContacts(AdminIdentity admin, ContactSyncDto dto) {
-        if (dto == null || dto.getContacts() == null || dto.getContacts().isEmpty()) {
-            throw BusinessException.badRequest("参数格式不合法");
+    public ContactSyncReportVo syncContacts(AdminIdentity admin) {
+        RedisLockService.LockResult lock = redisLockService.tryLock(SYNC_LOCK_KEY, SYNC_LOCK_TTL_SECONDS);
+        if (lock == RedisLockService.LockResult.CONFLICT) {
+            throw BusinessException.badRequest("同步进行中，请稍候");
         }
-        // 一次 IN 查询校验全部部门存在
-        Set<Long> deptIds = new HashSet<>();
-        for (ContactSyncDto.Item item : dto.getContacts()) {
-            if (item.getWecomUserId() == null || item.getWecomUserId().isBlank()
-                    || item.getName() == null || item.getName().isBlank() || item.getDepartmentId() == null) {
-                throw BusinessException.badRequest("参数格式不合法");
-            }
-            deptIds.add(item.getDepartmentId());
-        }
-        Set<Long> existing = new HashSet<>(departmentMapper.selectExistingIds(deptIds));
-        if (!existing.containsAll(deptIds)) {
-            throw BusinessException.badRequest("部门不存在");
-        }
-        List<EmployeeEntity> result = new ArrayList<>(dto.getContacts().size());
-        for (ContactSyncDto.Item item : dto.getContacts()) {
-            EmployeeEntity employee = employeeMapper.selectByWecomUserId(item.getWecomUserId().trim());
-            if (employee == null) {
-                EmployeeEntity fresh = new EmployeeEntity();
-                fresh.setWecomUserId(item.getWecomUserId().trim());
-                fresh.setName(item.getName().trim());
-                fresh.setDepartmentId(item.getDepartmentId());
-                employeeMapper.insertEmployee(fresh);
-                result.add(employeeMapper.selectById(fresh.getId()));
-            } else {
-                employeeMapper.updateContact(employee.getId(), item.getName().trim(), item.getDepartmentId());
-                employee.setName(item.getName().trim());
-                employee.setDepartmentId(item.getDepartmentId());
-                result.add(employee);
+        try {
+            PullOutcome outcome = pullAndUpsert();
+            long disabled = disableAbsentEmployees(outcome.rosterUserIds());
+            OperationLogEntity logRow = new OperationLogEntity();
+            logRow.setActorId(String.valueOf(admin.id()));
+            logRow.setAction("wecom.contacts_synced");
+            logRow.setPayload(JsonUtil.toJson(Map.of(
+                    "created", outcome.employees().created(),
+                    "updated", outcome.employees().updated(),
+                    "disabled", disabled,
+                    "total", outcome.rosterUserIds().size())));
+            operationLogMapper.insert(logRow);
+            return new ContactSyncReportVo(outcome.employees().created(), outcome.employees().updated(),
+                    disabled, outcome.rosterUserIds().size());
+        } finally {
+            if (lock == RedisLockService.LockResult.ACQUIRED) {
+                redisLockService.unlock(SYNC_LOCK_KEY);
             }
         }
-        OperationLogEntity log = new OperationLogEntity();
-        log.setActorId(String.valueOf(admin.id()));
-        log.setAction("wecom.contacts_synced");
-        log.setPayload(JsonUtil.toJson(Map.of("count", result.size())));
-        operationLogMapper.insert(log);
-        return result;
     }
 
-    // 从企微拉取通讯录一键同步：部门树 upsert → 员工 upsert → 计数报告与日志
+    // 从企微拉取通讯录（旧口径，保留兼容）：部门树 upsert → 员工 upsert → 计数报告与日志
     @Override
     @Transactional
     public ContactPullReportVo pullContacts(AdminIdentity admin) {
+        PullOutcome outcome = pullAndUpsert();
+        OperationLogEntity logRow = new OperationLogEntity();
+        logRow.setActorId(String.valueOf(admin.id()));
+        logRow.setAction("wecom.contacts_pulled");
+        logRow.setPayload(JsonUtil.toJson(Map.of(
+                "departmentsCreated", outcome.departments().created(),
+                "departmentsUpdated", outcome.departments().updated(),
+                "employeesCreated", outcome.employees().created(),
+                "employeesUpdated", outcome.employees().updated())));
+        operationLogMapper.insert(logRow);
+        return new ContactPullReportVo(outcome.departments().created(), outcome.departments().updated(),
+                outcome.employees().created(), outcome.employees().updated());
+    }
+
+    // 拉取并落库（syncContacts/pullContacts 共用）：凭据门控 → 部门树 → 成员 upsert（含回归激活）
+    private PullOutcome pullAndUpsert() {
         if (!props.configured()) {
             throw new BusinessException(503, "企微凭据未配置，无法拉取通讯录");
         }
@@ -118,17 +128,32 @@ public class WeComAdminServiceImpl implements WeComAdminService {
             throw new BusinessException(502, "拉取企微成员失败");
         }
         EmployeeSyncOutcome empOutcome = upsertEmployees(users, deptOutcome.idMap());
-        OperationLogEntity logRow = new OperationLogEntity();
-        logRow.setActorId(String.valueOf(admin.id()));
-        logRow.setAction("wecom.contacts_pulled");
-        logRow.setPayload(JsonUtil.toJson(Map.of(
-                "departmentsCreated", deptOutcome.created(),
-                "departmentsUpdated", deptOutcome.updated(),
-                "employeesCreated", empOutcome.created(),
-                "employeesUpdated", empOutcome.updated())));
-        operationLogMapper.insert(logRow);
-        return new ContactPullReportVo(deptOutcome.created(), deptOutcome.updated(),
-                empOutcome.created(), empOutcome.updated());
+        return new PullOutcome(deptOutcome, empOutcome, rosterUserIds(users));
+    }
+
+    // 不在企微名单内的在职员工（含 wecom_user_id 的同步入库员工）自动置 inactive
+    private long disableAbsentEmployees(Set<String> rosterUserIds) {
+        long disabled = 0;
+        for (EmployeeEntity employee : employeeMapper.selectAllContacts()) {
+            if (employee.getWecomUserId() != null && !employee.getWecomUserId().isBlank()
+                    && !"inactive".equals(employee.getStatus())
+                    && !rosterUserIds.contains(employee.getWecomUserId())) {
+                employeeMapper.updateStatus(employee.getId(), "inactive");
+                disabled++;
+            }
+        }
+        return disabled;
+    }
+
+    // 企微成员名单 userid 去重集合（总人数口径）
+    private Set<String> rosterUserIds(List<WeComClient.WecomUser> users) {
+        Set<String> ids = new LinkedHashSet<>();
+        for (WeComClient.WecomUser user : users) {
+            if (user.userid() != null && !user.userid().isBlank()) {
+                ids.add(user.userid());
+            }
+        }
+        return ids;
     }
 
     // 部门两阶段 upsert：一阶段按 wecom_department_id 新建（暂挂 NULL 父）；
@@ -219,6 +244,10 @@ public class WeComAdminServiceImpl implements WeComAdminService {
                 created++;
             } else {
                 employeeMapper.updateContact(employee.getId(), name, localDeptId);
+                // 曾被同步置 inactive 的员工回到名单：重新激活（计为更新）
+                if ("inactive".equals(employee.getStatus())) {
+                    employeeMapper.updateStatus(employee.getId(), "active");
+                }
                 updated++;
             }
         }
@@ -231,6 +260,11 @@ public class WeComAdminServiceImpl implements WeComAdminService {
 
     // 员工同步结果：新建/更新计数
     private record EmployeeSyncOutcome(long created, long updated) {
+    }
+
+    // 一次拉取落库结果：部门/员工 upsert 计数 + 企微名单 userid 集合
+    private record PullOutcome(DepartmentSyncOutcome departments, EmployeeSyncOutcome employees,
+                               Set<String> rosterUserIds) {
     }
 
     // 手动触发一次派发（复用认领-派发主流程）

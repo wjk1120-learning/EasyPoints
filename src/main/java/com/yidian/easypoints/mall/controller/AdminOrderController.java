@@ -9,6 +9,7 @@ import com.yidian.easypoints.mall.pojo.vo.OrderVo;
 import com.yidian.easypoints.mall.service.OrderService;
 import com.yidian.easypoints.common.response.BaseResult;
 import com.yidian.easypoints.common.response.PageResult;
+import com.yidian.easypoints.common.util.TimeUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -48,13 +49,13 @@ public class AdminOrderController {
         return BaseResult.success(orderService.changeStatus(admin, id, dto));
     }
 
-    // ISO-8601 时间参数解析（空串放行；非法值 400 而非 500）
+    // 时间参数解析（ISO-Z 或 yyyy-MM-dd HH:mm[:ss]；空串放行；非法值 400 而非 500）
     private Instant parseInstant(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
         try {
-            return Instant.parse(value.trim());
+            return TimeUtil.parseInstant(value);
         } catch (Exception e) {
             throw BusinessException.badRequest("参数格式不合法");
         }

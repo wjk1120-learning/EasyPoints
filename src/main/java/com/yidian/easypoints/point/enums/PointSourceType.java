@@ -24,6 +24,9 @@ public enum PointSourceType {
     // 订单驳回/取消退分（仅实时维度）
     MALL_ORDER_REFUND("mall_order_refund"),
 
+    // 申诉通过补分（扣分流水申诉成立，双维度补回）
+    APPEAL_COMPENSATION("appeal_compensation"),
+
     // 冲正（双维度对原流水取反）
     REVERSAL("reversal");
 

@@ -50,7 +50,7 @@ public class JwtServiceImpl implements JwtService {
     @Override
     public IssuedAccessToken issueAccessToken(String subjectType, long subjectId, String role) {
         Instant now = Instant.now();
-        Instant exp = now.plusSeconds(accessTtlSeconds());
+        Instant exp = now.plusSeconds(accessTtlSeconds(subjectType));
         String jti = UUID.randomUUID().toString();
         var builder = Jwts.builder()
                 .issuer(JwtProperties.ISSUER)
@@ -102,10 +102,12 @@ public class JwtServiceImpl implements JwtService {
         }
     }
 
-    // access 有效期（秒）
+    // access 有效期（秒）：管理端 12h（文档契约）/ 员工端 2h，各自独立配置
     @Override
-    public long accessTtlSeconds() {
-        return props.getAccessTtlMinutes() * 60L;
+    public long accessTtlSeconds(String subjectType) {
+        return TYP_ADMIN.equals(subjectType)
+                ? props.getAdminAccessTtlMinutes() * 60L
+                : props.getAccessTtlMinutes() * 60L;
     }
 
     // 主体类型 → 受众标识

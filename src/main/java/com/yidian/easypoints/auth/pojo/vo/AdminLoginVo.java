@@ -12,6 +12,9 @@ import java.util.List;
 @NoArgsConstructor
 public class AdminLoginVo {
 
+    // 访问令牌（管理端文档契约字段，=accessToken；前端可直接只用本字段）
+    private String token;
+
     // 访问令牌
     private String accessToken;
 

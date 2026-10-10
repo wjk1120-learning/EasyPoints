@@ -2,6 +2,7 @@ package com.yidian.easypoints.mapper;
 
 import com.yidian.easypoints.vote.pojo.entity.VoteParticipantEntity;
 import com.yidian.easypoints.vote.pojo.vo.VoteListItemVo;
+import com.yidian.easypoints.vote.pojo.vo.VoteParticipantNameVo;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -20,6 +21,9 @@ public interface VoteParticipantMapper {
 
     // 查询投票参与员工 ID 列表（到点通知入队用）
     List<Long> selectEmployeeIdsByVoteId(@Param("voteId") Long voteId);
+
+    // 批量查询多个投票的参与人姓名（管理端列表行 participantNames 组装）
+    List<VoteParticipantNameVo> selectNamesByVoteIds(@Param("voteIds") List<Long> voteIds);
 
     // 统计参与人数（创建校验 ≥1/列表行聚合）
     long countByVoteId(@Param("voteId") Long voteId);

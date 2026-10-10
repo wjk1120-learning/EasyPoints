@@ -28,13 +28,19 @@ public final class LedgerPolicyUtil {
     }
 
     // 展示类型（type 列）推断：显式 reward/penalty 优先；其余按 source_type 映射
+    // type 口径（管理端文档 3.4）：reward=人工加分 / penalty=人工扣分 / performance=任务奖励 /
+    // application=申请到账 / exchange=兑换消耗 / refund=退分 / reversal=冲正
     public static String deriveType(String explicitType, String sourceType, int normalizedDelta) {
         if ("reward".equals(explicitType) || "penalty".equals(explicitType)) {
             return explicitType;
         }
         return switch (sourceType) {
-            case "monthly_performance" -> "performance";
-            case "task_reward", "point_application" -> "reward";
+            // 月度批量属人工奖惩：按正负归入 reward/penalty（performance 为任务奖励专属）
+            case "monthly_performance" -> normalizedDelta > 0 ? "reward" : "penalty";
+            case "task_reward" -> "performance";
+            case "point_application" -> "application";
+            // 申诉成立补回扣分：人工加分口径
+            case "appeal_compensation" -> "reward";
             case "mall_order" -> "exchange";
             case "mall_order_refund" -> "refund";
             case "reversal" -> "reversal";

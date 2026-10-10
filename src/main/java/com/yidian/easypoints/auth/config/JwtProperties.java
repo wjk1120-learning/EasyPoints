@@ -14,8 +14,11 @@ public class JwtProperties {
     // HS256 密钥（≥32 字节；只走环境变量，严禁入库/日志；prod 缺失或为默认值启动即失败）
     private String secret = DEV_DEFAULT_SECRET;
 
-    // 双端 access 有效期（分钟）
+    // 双端 access 有效期（分钟）：员工端使用
     private int accessTtlMinutes = 120;
+
+    // 管理端 access 有效期（分钟）：12h（管理端文档契约：单 token 12h 足覆盖一个工作日，前端可不接刷新）
+    private int adminAccessTtlMinutes = 720;
 
     // 管理端 refresh 有效期（小时）
     private int refreshAdminTtlHours = 12;

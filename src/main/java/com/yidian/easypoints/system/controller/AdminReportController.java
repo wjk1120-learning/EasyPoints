@@ -6,6 +6,7 @@ import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.point.pojo.vo.PointRecordReportVo;
 import com.yidian.easypoints.common.response.BaseResult;
 import com.yidian.easypoints.common.response.PageResult;
+import com.yidian.easypoints.common.util.TimeUtil;
 import com.yidian.easypoints.system.service.ReportExportService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -34,13 +35,19 @@ public class AdminReportController {
         return BaseResult.success(reportExportService.pointRecordsPage(admin, month, employeeId, page, pageSize));
     }
 
-    // 积分流水导出（point-records-YYYY-MM-DD.xlsx；month/employeeId 筛选）
+    // 积分流水导出（point-records-YYYY-MM-DD.xlsx；employeeId/month 均必填——管理端文档契约：个人月度明细）
     @GetMapping("/point-records.xlsx")
     public void exportPointRecords(@CurrentAdmin AdminIdentity admin,
-                                   @RequestParam(required = false) String month,
-                                   @RequestParam(required = false) Long employeeId,
+                                   @RequestParam String month,
+                                   @RequestParam Long employeeId,
                                    HttpServletResponse response) {
         reportExportService.exportPointRecords(admin, month, employeeId, response);
+    }
+
+    // 全员积分汇总导出（文档契约：无参数；列 姓名/可用积分/累计积分）
+    @GetMapping("/points-summary.xlsx")
+    public void exportPointsSummary(@CurrentAdmin AdminIdentity admin, HttpServletResponse response) {
+        reportExportService.exportPointsSummary(admin, response);
     }
 
     // 员工导出（keyword/departmentId/status 筛选，同员工列表口径）
@@ -65,7 +72,7 @@ public class AdminReportController {
                 parseInstant(createdAfter), parseInstant(createdBefore), response);
     }
 
-    // 任务领取导出（status/employeeId/时间开区间 createdAfter/createdBefore 筛选，同领取列表口径）
+    // 任务审核记录导出（兼容旧路由；定稿列与 /admin/task-records.xlsx 一致）
     @GetMapping("/task-claims.xlsx")
     public void exportTaskClaims(@CurrentAdmin AdminIdentity admin,
                                  @RequestParam(required = false) String status,
@@ -77,13 +84,13 @@ public class AdminReportController {
                 parseInstant(createdAfter), parseInstant(createdBefore), response);
     }
 
-    // ISO-8601 时间参数解析（空串放行；非法值 400 而非 500）
+    // 时间参数解析（ISO-Z 或 yyyy-MM-dd HH:mm[:ss]；空串放行；非法值 400 而非 500）
     private Instant parseInstant(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
         try {
-            return Instant.parse(value.trim());
+            return TimeUtil.parseInstant(value);
         } catch (Exception e) {
             throw BusinessException.badRequest("参数格式不合法");
         }

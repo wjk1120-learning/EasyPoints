@@ -78,6 +78,14 @@
         order by id asc
     </select>
 
+    <!--  统计同名礼品数（名称唯一校验：范围含已下架；excludeId 非空时编辑排除自身）  -->
+    <select id="countByName" resultType="long">
+        select count(*)
+        from gifts
+        where name = #{name}
+        <if test="excludeId != null">and id != #{excludeId}</if>
+    </select>
+
     <!--  统计礼品总数（dashboard 全局口径）  -->
     <select id="countAll" resultType="long">
         select count(*)

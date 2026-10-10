@@ -79,7 +79,7 @@ public class PointApplicationServiceImpl implements PointApplicationService {
         application.setPoints(dto.getPoints());
         application.setDescription(dto.getDescription().trim());
         application.setEvidenceImages(evidence == null || evidence.isEmpty() ? null : JsonUtil.toJson(evidence));
-        application.setStatus(ApplicationStatus.PENDING.getCode());
+        application.setStatus(ApplicationStatus.PENDING_REVIEW.getCode());
         pointApplicationMapper.insert(application);
         OperationLogEntity log = new OperationLogEntity();
         log.setActorId(String.valueOf(employeeId));
@@ -134,8 +134,8 @@ public class PointApplicationServiceImpl implements PointApplicationService {
         if (result == ApplicationStatus.REJECTED && (remark == null || remark.isBlank())) {
             throw BusinessException.badRequest("处理备注不能为空");
         }
-        // 非 pending 不可审核（重复审核）
-        if (!ApplicationStatus.PENDING.getCode().equals(application.getStatus())) {
+        // 非 pending_review 不可审核（重复审核）
+        if (!ApplicationStatus.PENDING_REVIEW.getCode().equals(application.getStatus())) {
             throw BusinessException.badRequest("该申请当前状态不可审核");
         }
         pointApplicationMapper.updateReview(id, result.getCode(), remark, admin.id(), Instant.now());

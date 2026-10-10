@@ -12,6 +12,50 @@ public final class OperationLogEnricher {
 
     private OperationLogEnricher() {}
 
+    // 操作对象标签（顶层 targetLabel；按 action 提取关键对象，未覆盖动作为空串）
+    public static String targetLabel(String action, Map<String, Object> payload) {
+        if (action == null || payload == null) {
+            return "";
+        }
+        return switch (action) {
+            case "point_record.created" -> text(payload, "employeeName");
+            case "order.created" -> "订单#" + text(map(payload, "order"), "id");
+            case "order.status_changed" -> "订单#" + text(payload, "orderId");
+            case "appeal.created" -> "申诉#" + text(map(payload, "appeal"), "id");
+            case "appeal.reviewed" -> "申诉#" + text(payload, "appealId");
+            case "gift.created", "gift.updated" -> "礼品「" + text(map(payload, "gift"), "name") + "」";
+            case "gift.published", "gift.unpublished", "gift.cover_uploaded" -> "礼品#" + text(payload, "giftId");
+            case "gift.stock_adjusted" -> "礼品#" + text(payload, "giftId");
+            case "task.created", "task.updated" -> "任务「" + text(map(payload, "task"), "name") + "」";
+            case "task.published", "task.unpublished", "task.deleted" -> "任务#" + text(payload, "taskId");
+            case "task.claimed" -> "任务「" + text(payload, "taskName") + "」";
+            case "task.submitted", "task.reviewed" -> "任务记录#" + text(payload, "claimId");
+            case "application.created" -> "积分申请#" + text(map(payload, "application"), "id");
+            case "application.reviewed" -> "积分申请#" + text(payload, "applicationId");
+            case "vote.created", "vote.updated", "vote.closed", "vote.exported", "vote.submitted"
+                    -> "投票「" + text(payload, "title") + "」";
+            default -> "";
+        };
+    }
+
+    // 备注详情（顶层 remark；各动作备注键兼容取值：流水内 remark / 顶层 remark/reviewRemark/resultRemark）
+    public static String remarkOf(Map<String, Object> payload) {
+        if (payload == null) {
+            return "";
+        }
+        String recordRemark = text(map(payload, "pointRecord"), "remark");
+        if (!recordRemark.isEmpty()) {
+            return recordRemark;
+        }
+        for (String key : new String[] {"remark", "reviewRemark", "resultRemark"}) {
+            String value = text(payload, key);
+            if (!value.isEmpty()) {
+                return value;
+            }
+        }
+        return "";
+    }
+
     // 员工发起的动作（actorText 判定为员工身份）
     private static final Set<String> EMPLOYEE_ACTIONS = Set.of(
             "order.created", "appeal.created", "task.claimed", "task.submitted",
@@ -46,6 +90,7 @@ public final class OperationLogEnricher {
             case "application.created" -> "积分申请创建";
             case "application.reviewed" -> "积分申请审核";
             case "rules.updated" -> "规则更新";
+            case "rule.updated" -> "规则更新";
             case "outbox.retried" -> "消息重试";
             case "outbox.retry_failed" -> "消息批量重试";
             case "wecom.contacts_synced" -> "通讯录同步";
@@ -60,13 +105,15 @@ public final class OperationLogEnricher {
         };
     }
 
-    // 积分流水动作细分：冲正/绩效/回退/兑换扣减/扣分/加分
+    // 积分流水动作细分：冲正/绩效/回退/兑换扣减/任务奖励/申请到账/扣分/加分
     private static String pointActionText(Map<String, Object> payload) {
         String sourceType = text(payload, "sourceType");
         String type = text(payload, "type");
         return switch (sourceType == null ? "" : sourceType) {
             case "reversal" -> "积分冲正";
             case "monthly_performance" -> "绩效录分";
+            case "task_reward" -> "任务奖励";
+            case "point_application" -> "申请到账";
             case "mall_order_refund" -> "积分回退";
             case "mall_order" -> "积分扣减";
             default -> "penalty".equals(type) ? "积分扣减" : "reward".equals(type) ? "积分加分" : "积分变动";
@@ -93,7 +140,7 @@ public final class OperationLogEnricher {
                         + "#" + text(appeal, "targetId");
             }
             case "appeal.reviewed" -> "处理申诉 ID:" + text(payload, "appealId") + "（"
-                    + ("department".equals(text(payload, "stage")) ? "部门初审" : "人事复审") + "）";
+                    + ("approved".equals(text(payload, "status")) ? "通过" : "驳回") + "）";
             case "gift.created", "gift.updated" -> {
                 Map<String, Object> gift = map(payload, "gift");
                 yield ("gift.created".equals(action) ? "创建" : "编辑") + "礼品 ID:" + text(gift, "id")
@@ -129,9 +176,12 @@ public final class OperationLogEnricher {
             case "application.reviewed" -> "审核积分申请 ID:" + text(payload, "applicationId") + "："
                     + ("approved".equals(text(payload, "status")) ? "通过" : "驳回");
             case "rules.updated" -> "更新规则「" + text(payload, "title") + "」至版本 " + numText(payload, "version");
+            case "rule.updated" -> "更新积分规则至版本 " + numText(payload, "version");
             case "outbox.retried" -> "重试消息 ID:" + text(payload, "messageId") + "（" + text(payload, "type") + "）";
             case "outbox.retry_failed" -> "批量重试失败消息 " + numText(payload, "count") + " 条";
-            case "wecom.contacts_synced" -> "同步通讯录 " + numText(payload, "count") + " 条";
+            case "wecom.contacts_synced" -> "同步通讯录：新增 " + numText(payload, "created")
+                    + " / 更新 " + numText(payload, "updated") + " / 禁用 " + numText(payload, "disabled")
+                    + "，共 " + numText(payload, "total") + " 人";
             case "wecom.messages_dispatched" -> "派发消息：成功 " + numText(payload, "sent")
                     + "，失败 " + numText(payload, "failed");
             case "vote.created", "vote.updated", "vote.closed", "vote.exported" -> {
@@ -188,6 +238,7 @@ public final class OperationLogEnricher {
             case "application.created" -> "application-create-" + text(map(payload, "application"), "id");
             case "application.reviewed" -> "application-review-" + text(payload, "applicationId");
             case "rules.updated" -> "rules-" + text(payload, "ruleId");
+            case "rule.updated" -> "rules-" + text(payload, "ruleId");
             case "outbox.retried" -> "outbox-" + text(payload, "messageId");
             case "outbox.retry_failed" -> "outbox-batch";
             case "wecom.contacts_synced" -> "wecom-sync";

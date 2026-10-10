@@ -49,15 +49,16 @@ public class TaskClaimAdminServiceImpl implements TaskClaimAdminService {
 
     private final RbacService rbacService;
 
-    // 管理端领取分页
+    // 管理端任务记录分页
     @Override
-    public PageResult<TaskClaimVo> adminPage(AdminIdentity admin, String status, Long employeeId,
+    public PageResult<TaskClaimVo> adminPage(AdminIdentity admin, String status, Long employeeId, Long taskId,
                                              Instant createdAfter, Instant createdBefore,
                                              Integer page, Integer pageSize) {
         PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
         TaskClaimAdminQuery query = new TaskClaimAdminQuery();
         query.setStatus(status);
         query.setEmployeeId(employeeId);
+        query.setTaskId(taskId);
         query.setCreatedAfter(createdAfter);
         query.setCreatedBefore(createdBefore);
         query.setDeptIds(rbacService.scopedDeptIds(admin));
@@ -86,8 +87,8 @@ public class TaskClaimAdminServiceImpl implements TaskClaimAdminService {
         if (result == ClaimStatus.REJECTED && (remark == null || remark.isBlank())) {
             throw BusinessException.badRequest("处理备注不能为空");
         }
-        // 非 submitted 不可审核（重复审核/未提交）
-        if (!ClaimStatus.SUBMITTED.getCode().equals(claim.getStatus())) {
+        // 非 pending_review 不可审核（重复审核/未提交）
+        if (!ClaimStatus.PENDING_REVIEW.getCode().equals(claim.getStatus())) {
             throw BusinessException.badRequest("该任务当前状态不可审核");
         }
         TaskEntity task = taskMapper.selectById(claim.getTaskId());

@@ -38,4 +38,13 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
+    <!--  批量查询多个投票的选项（管理端列表行 options 组装；sort 升序）  -->
+    <select id="selectByVoteIds" resultType="com.yidian.easypoints.vote.pojo.entity.VoteOptionEntity">
+        select id, vote_id, content, sort
+        from vote_options
+        where vote_id in
+        <foreach collection="voteIds" item="voteId" open="(" separator="," close=")">#{voteId}</foreach>
+        order by vote_id asc, sort asc, id asc
+    </select>
+
 </mapper>

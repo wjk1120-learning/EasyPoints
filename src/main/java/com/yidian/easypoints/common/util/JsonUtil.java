@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.Map;
 
 // JSON 工具（Jackson 3 / tools.jackson）：outbox/操作日志 payload 与 evidenceImages 等 JSON 列的统一入口
-// 时间格式与容器 Jackson 配置保持一致（ISO-Z 恒含毫秒）
+// 时间格式与容器 Jackson 配置保持一致（yyyy-MM-dd HH:mm:ss 东八区；读宽容兼容 ISO-Z 历史数据）
 // 工具类禁止实例化
 public final class JsonUtil {
 
@@ -18,10 +18,11 @@ public final class JsonUtil {
 
     private JsonUtil() {}
 
-    // 与容器一致的 ObjectMapper：Instant 输出 ISO-Z 恒含毫秒
+    // 与容器一致的 ObjectMapper：Instant 输出 yyyy-MM-dd HH:mm:ss，读取兼容 ISO-Z
     private static ObjectMapper buildMapper() {
         SimpleModule module = new SimpleModule("easypoints-instant");
-        module.addSerializer(Instant.class, new com.yidian.easypoints.common.config.JacksonConfig.InstantMillisSerializer());
+        module.addSerializer(Instant.class, new com.yidian.easypoints.common.config.JacksonConfig.BusinessInstantSerializer());
+        module.addDeserializer(Instant.class, new com.yidian.easypoints.common.config.JacksonConfig.LenientInstantDeserializer());
         return JsonMapper.builder()
                 .addModule(module)
                 .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)

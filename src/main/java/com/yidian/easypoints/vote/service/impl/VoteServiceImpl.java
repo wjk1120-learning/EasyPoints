@@ -26,6 +26,7 @@ import com.yidian.easypoints.vote.pojo.entity.VoteSubmissionEntity;
 import com.yidian.easypoints.vote.pojo.vo.VoteDetailVo;
 import com.yidian.easypoints.vote.pojo.vo.VoteListItemVo;
 import com.yidian.easypoints.vote.pojo.vo.VoteOptionCountVo;
+import com.yidian.easypoints.vote.pojo.vo.VoteParticipantNameVo;
 import com.yidian.easypoints.vote.pojo.vo.VoteStatisticsVo;
 import com.yidian.easypoints.vote.pojo.vo.VoteSubmissionDetailVo;
 import com.yidian.easypoints.vote.service.VoteService;
@@ -57,42 +58,46 @@ public class VoteServiceImpl implements VoteService {
 
     private final RedisLockService redisLockService;
 
-    // 管理端投票分页
+    // 管理端投票分页（status 接受文档值 not_started/in_progress/ended，兼容内部值；行内回填派生状态/选项/参与人姓名）
     @Override
     public PageResult<VoteListItemVo> adminPage(String keyword, String status, Integer page, Integer pageSize) {
         PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
         VoteAdminQuery query = new VoteAdminQuery();
         query.setKeyword(keyword == null || keyword.isBlank() ? null : keyword.trim());
-        query.setDerivedStatus(status);
+        VoteDerivedStatus derived = VoteDerivedStatus.fromDocCode(status);
+        query.setDerivedStatus(derived == null ? status : derived.getCode());
         query.setNow(Instant.now());
         query.setOffset(window.offset());
         query.setSize(window.pageSize());
-        return PageResult.of(voteMapper.countPageAdmin(query), voteMapper.selectPageAdmin(query));
+        List<VoteListItemVo> rows = voteMapper.selectPageAdmin(query);
+        enrichRows(rows);
+        return PageResult.of(voteMapper.countPageAdmin(query), rows);
     }
 
     // 创建投票
     @Override
     @Transactional
     public VoteEntity create(AdminIdentity admin, VoteCreateDto dto) {
-        validate(dto == null ? null : dto.getTitle(), dto == null ? null : dto.getOptions(),
-                dto == null ? null : dto.getStartAt(), dto == null ? null : dto.getEndAt(),
+        List<VoteCreateDto.Option> options = dto == null ? null : dto.normalizedOptions();
+        validate(dto == null ? null : dto.getTitle(), options,
+                dto == null ? null : dto.effectiveStartAt(), dto == null ? null : dto.effectiveEndAt(),
                 dto == null ? null : dto.getParticipantIds());
         VoteType type = VoteType.fromCode(dto.getVoteType());
-        if (type == null || (dto.getBizType() != null && !"task_claim".equals(dto.getBizType())
-                && !"point_application".equals(dto.getBizType()))) {
+        String bizType = dto.effectiveBizType();
+        if (type == null || (bizType != null && !"task_claim".equals(bizType) && !"point_application".equals(bizType))) {
             throw BusinessException.badRequest("参数格式不合法");
         }
         VoteEntity vote = new VoteEntity();
         vote.setTitle(dto.getTitle().trim());
         vote.setDescription(dto.getDescription());
         vote.setVoteType(type.getCode());
-        vote.setBizType(dto.getBizType());
-        vote.setBizId(dto.getBizId());
-        vote.setStartAt(dto.getStartAt());
-        vote.setEndAt(dto.getEndAt());
+        vote.setBizType(bizType);
+        vote.setBizId(dto.effectiveBizId());
+        vote.setStartAt(dto.effectiveStartAt());
+        vote.setEndAt(dto.effectiveEndAt());
         vote.setCreatedBy(admin.id());
         voteMapper.insert(vote);
-        replaceOptionsAndParticipants(vote.getId(), dto.getOptions(), dto.getParticipantIds());
+        replaceOptionsAndParticipants(vote.getId(), options, dto.getParticipantIds());
         log("vote.created", String.valueOf(admin.id()), Map.of("voteId", vote.getId(), "title", vote.getTitle()));
         return vote;
     }
@@ -105,30 +110,34 @@ public class VoteServiceImpl implements VoteService {
         if (VoteDerivedStatus.derive(vote, Instant.now()) != VoteDerivedStatus.PENDING) {
             throw BusinessException.badRequest("投票已开始，不可编辑");
         }
-        validate(dto == null ? null : dto.getTitle(), dto == null ? null : dto.getOptions(),
-                dto == null ? null : dto.getStartAt(), dto == null ? null : dto.getEndAt(),
+        List<VoteCreateDto.Option> options = dto == null ? null : dto.normalizedOptions();
+        validate(dto == null ? null : dto.getTitle(), options,
+                dto == null ? null : dto.effectiveStartAt(), dto == null ? null : dto.effectiveEndAt(),
                 dto == null ? null : dto.getParticipantIds());
         vote.setTitle(dto.getTitle().trim());
         vote.setDescription(dto.getDescription());
-        vote.setStartAt(dto.getStartAt());
-        vote.setEndAt(dto.getEndAt());
+        vote.setStartAt(dto.effectiveStartAt());
+        vote.setEndAt(dto.effectiveEndAt());
         voteMapper.update(vote);
-        replaceOptionsAndParticipants(id, dto.getOptions(), dto.getParticipantIds());
+        replaceOptionsAndParticipants(id, options, dto.getParticipantIds());
         log("vote.updated", String.valueOf(admin.id()), Map.of("voteId", id, "title", vote.getTitle()));
         return voteMapper.selectById(id);
     }
 
-    // 手动关闭
+    // 手动关闭（已结束的投票关闭无意义，400 拦截）
     @Override
     @Transactional
     public VoteEntity close(AdminIdentity admin, long id) {
-        requireVote(id);
+        VoteEntity vote = requireVote(id);
+        if (VoteDerivedStatus.derive(vote, Instant.now()) == VoteDerivedStatus.CLOSED) {
+            throw BusinessException.badRequest("投票已结束，无需关闭");
+        }
         voteMapper.updateClosedAt(id, Instant.now());
         log("vote.closed", String.valueOf(admin.id()), Map.of("voteId", id));
         return voteMapper.selectById(id);
     }
 
-    // 统计（SQL 聚合：参与人数/提交数/JSON_TABLE 选项计数/按人明细）
+    // 统计（SQL 聚合：参与人数/提交数/JSON_TABLE 选项计数/按人明细；参与率取 0-100 整数口径）
     @Override
     public VoteStatisticsVo statistics(long id) {
         VoteEntity vote = requireVote(id);
@@ -140,14 +149,16 @@ public class VoteServiceImpl implements VoteService {
         VoteStatisticsVo vo = new VoteStatisticsVo();
         vo.setTotal(total);
         vo.setSubmitted(submitted);
-        vo.setRate(percent(submitted, total));
+        vo.setRate(total <= 0 ? 0 : Math.round(submitted * 100.0 / total));
         // 选项计数（含零票选项）
         Map<Long, Long> counts = new HashMap<>();
         for (VoteOptionCountVo count : voteSubmissionMapper.countOptionByVoteId(id)) {
             counts.put(count.getOptionId(), count.getCount());
         }
+        Map<Long, String> optionTexts = new HashMap<>();
         List<VoteStatisticsVo.OptionStat> options = new ArrayList<>();
         for (VoteOptionEntity option : voteOptionMapper.selectByVoteId(id)) {
+            optionTexts.put(option.getId(), option.getContent());
             VoteStatisticsVo.OptionStat stat = new VoteStatisticsVo.OptionStat();
             stat.setOptionId(option.getId());
             stat.setContent(option.getContent());
@@ -161,12 +172,52 @@ public class VoteServiceImpl implements VoteService {
             VoteStatisticsVo.Detail detail = new VoteStatisticsVo.Detail();
             detail.setEmployeeId(row.getEmployeeId());
             detail.setEmployeeName(row.getEmployeeName());
-            detail.setOptionIds(parseOptionIds(row.getOptionIds()));
+            List<Long> optionIds = parseOptionIds(row.getOptionIds());
+            detail.setOptionIds(optionIds);
+            detail.setSelectedTexts(optionIds.stream()
+                    .map(optionId -> optionTexts.getOrDefault(optionId, "#" + optionId)).toList());
             detail.setSubmittedAt(row.getSubmittedAt());
             details.add(detail);
         }
         vo.setDetails(details);
         return vo;
+    }
+
+    // 投票存在性校验（导出取标题用）
+    @Override
+    public VoteEntity requireVoteForExport(long id) {
+        return requireVote(id);
+    }
+
+    // 列表行富化：派生状态（文档值）+ 选项 + 参与人姓名（两次批量查询，无 N+1）
+    private void enrichRows(List<VoteListItemVo> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (VoteListItemVo row : rows) {
+            VoteEntity derived = new VoteEntity();
+            derived.setStartAt(row.getStartAt());
+            derived.setEndAt(row.getEndAt());
+            derived.setClosedAt(row.getClosedAt());
+            row.setStatus(VoteDerivedStatus.derive(derived, now).docCode());
+        }
+        List<Long> voteIds = rows.stream().map(VoteListItemVo::getId).toList();
+        Map<Long, List<VoteListItemVo.OptionItem>> optionsMap = new HashMap<>();
+        for (VoteOptionEntity option : voteOptionMapper.selectByVoteIds(voteIds)) {
+            VoteListItemVo.OptionItem item = new VoteListItemVo.OptionItem();
+            item.setId(option.getId());
+            item.setText(option.getContent());
+            optionsMap.computeIfAbsent(option.getVoteId(), k -> new ArrayList<>()).add(item);
+        }
+        Map<Long, List<String>> namesMap = new HashMap<>();
+        for (VoteParticipantNameVo nameRow : voteParticipantMapper.selectNamesByVoteIds(voteIds)) {
+            namesMap.computeIfAbsent(nameRow.getVoteId(), k -> new ArrayList<>()).add(nameRow.getEmployeeName());
+        }
+        for (VoteListItemVo row : rows) {
+            row.setOptions(optionsMap.getOrDefault(row.getId(), List.of()));
+            row.setParticipantNames(namesMap.getOrDefault(row.getId(), List.of()));
+        }
     }
 
     // 员工端"我的投票"

@@ -48,13 +48,15 @@
         <if test="status != null and status != ''">and status = #{status}</if>
     </select>
 
-    <!--  分页查询管理端申请（状态/员工/createdAfter + 辖内裁剪，创建倒序；行带员工名）  -->
+    <!--  分页查询管理端申请（状态/员工/createdAfter + 辖内裁剪；待审核置顶、同状态创建倒序；行带员工名与审核人姓名）  -->
     <select id="selectPageAdmin" parameterType="com.yidian.easypoints.application.pojo.dto.ApplicationAdminQuery"
             resultType="com.yidian.easypoints.application.pojo.vo.ApplicationVo">
         select pa.id, pa.employee_id, pa.points, pa.description, pa.evidence_images, pa.status, pa.review_remark,
-               pa.reviewer_id, pa.reviewed_at, pa.created_at, pa.updated_at, e.name as employee_name
+               pa.reviewer_id, pa.reviewed_at, pa.created_at, pa.updated_at, e.name as employee_name,
+               a.name as reviewed_by
         from point_applications pa
         join employees e on e.id = pa.employee_id
+        left join admins a on a.id = pa.reviewer_id
         <where>
             <if test="status != null and status != ''">and pa.status = #{status}</if>
             <if test="employeeId != null">and pa.employee_id = #{employeeId}</if>
@@ -64,7 +66,7 @@
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
             </if>
         </where>
-        order by pa.created_at desc, pa.id desc
+        order by case when pa.status = 'pending_review' then 0 else 1 end, pa.created_at desc, pa.id desc
         limit #{offset}, #{size}
     </select>
 
@@ -89,7 +91,7 @@
         select count(*)
         from point_applications pa
         join employees e on e.id = pa.employee_id
-        where pa.status = 'pending'
+        where pa.status = 'pending_review'
         <if test="deptIds != null">
             and e.department_id in
             <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>

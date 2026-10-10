@@ -20,18 +20,23 @@ public class EmployeeAdminServiceImpl implements EmployeeAdminService {
 
     private final RbacService rbacService;
 
-    // 员工分页
+    // 员工分页（page/pageSize 均不传时返回全量——小表口径，管理端文档契约；行补 availablePoints）
     @Override
     public PageResult<EmployeeVo> page(AdminIdentity admin, String keyword, Long departmentId, String status,
                                        Integer page, Integer pageSize) {
-        PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
         EmployeePageQuery query = new EmployeePageQuery();
         query.setKeyword(keyword == null || keyword.isBlank() ? null : keyword.trim());
         query.setDepartmentId(departmentId);
         query.setStatus(status);
         query.setDeptIds(rbacService.scopedDeptIds(admin));
-        query.setOffset(window.offset());
-        query.setSize(window.pageSize());
-        return PageResult.of(employeeMapper.countPage(query), employeeMapper.selectPage(query));
+        if (page != null || pageSize != null) {
+            PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
+            query.setOffset(window.offset());
+            query.setSize(window.pageSize());
+        }
+        PageResult<EmployeeVo> result =
+                PageResult.of(employeeMapper.countPage(query), employeeMapper.selectPage(query));
+        result.getRows().forEach(vo -> vo.setAvailablePoints(vo.getPointsBalance()));
+        return result;
     }
 }

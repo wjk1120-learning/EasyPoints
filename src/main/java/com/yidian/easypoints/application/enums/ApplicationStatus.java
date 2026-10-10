@@ -2,11 +2,11 @@ package com.yidian.easypoints.application.enums;
 
 import lombok.Getter;
 
-// 积分申请状态（pending→approved/rejected 终态）
+// 积分申请状态（管理端文档契约：pending_review→approved/rejected 终态）
 @Getter
 public enum ApplicationStatus {
 
-    PENDING("pending"),
+    PENDING_REVIEW("pending_review"),
 
     APPROVED("approved"),
 

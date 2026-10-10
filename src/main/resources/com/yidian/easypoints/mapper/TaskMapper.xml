@@ -41,7 +41,10 @@
         select id, name, description, reward_points, requirement, valid_from, valid_until, status, created_by, created_at, updated_at
         from tasks
         <where>
-            <if test="status != null and status != ''">and status = #{status}</if>
+            <choose>
+                <when test="status != null and status != ''">and status = #{status}</when>
+                <otherwise>and status != 'deleted'</otherwise>
+            </choose>
         </where>
         order by created_at desc, id desc
         limit #{offset}, #{size}
@@ -52,7 +55,10 @@
         select count(*)
         from tasks
         <where>
-            <if test="status != null and status != ''">and status = #{status}</if>
+            <choose>
+                <when test="status != null and status != ''">and status = #{status}</when>
+                <otherwise>and status != 'deleted'</otherwise>
+            </choose>
         </where>
     </select>
 
@@ -60,7 +66,7 @@
     <select id="selectActiveInWindow" resultType="com.yidian.easypoints.task.pojo.entity.TaskEntity">
         select id, name, description, reward_points, requirement, valid_from, valid_until, status, created_by, created_at, updated_at
         from tasks
-        where status = 'active'
+        where status = 'published'
           and (valid_from is null or valid_from &lt;= #{now})
           and (valid_until is null or valid_until &gt;= #{now})
         order by created_at desc, id desc
@@ -71,7 +77,7 @@
     <select id="countActiveInWindow" resultType="long">
         select count(*)
         from tasks
-        where status = 'active'
+        where status = 'published'
           and (valid_from is null or valid_from &lt;= #{now})
           and (valid_until is null or valid_until &gt;= #{now})
     </select>
@@ -80,7 +86,7 @@
     <select id="countActive" resultType="long">
         select count(*)
         from tasks
-        where status = 'active'
+        where status = 'published'
     </select>
 
 </mapper>

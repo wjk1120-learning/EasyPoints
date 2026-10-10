@@ -1,10 +1,13 @@
 package com.yidian.easypoints.task.pojo.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.yidian.easypoints.common.util.TimeUtil;
 import lombok.Data;
 
 import java.time.Instant;
 
 // 任务（tasks）：删除为 status=deleted 软删除，保住历史与外键
+// JSON 输出附 deadline（yyyy-MM-dd，由 validUntil 推导；管理端文档契约字段）
 @Data
 public class TaskEntity {
 
@@ -28,7 +31,7 @@ public class TaskEntity {
     // 有效期止（NULL=长期有效）
     private Instant validUntil;
 
-    // 状态（draft/active/inactive/deleted 软删除）
+    // 状态（published/unpublished；deleted 为内部软删除值）
     private String status;
 
     // 创建管理员（审计快照，不建外键）
@@ -37,4 +40,10 @@ public class TaskEntity {
     private Instant createdAt;
 
     private Instant updatedAt;
+
+    // 任务截止日（文档契约字段；由 validUntil 取日期部分，NULL=长期有效）
+    @JsonProperty("deadline")
+    public String deadline() {
+        return validUntil == null ? null : TimeUtil.formatDate(validUntil);
+    }
 }

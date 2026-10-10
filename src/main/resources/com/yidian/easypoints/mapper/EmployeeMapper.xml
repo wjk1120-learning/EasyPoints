@@ -53,6 +53,19 @@
         where id = #{id}
     </update>
 
+    <!--  更新在职状态（通讯录同步：离职置 inactive / 回归名单重新激活）  -->
+    <update id="updateStatus">
+        update employees
+        set status = #{status}
+        where id = #{id}
+    </update>
+
+    <!--  查询全部员工联系条目（通讯录同步差异计算：不在企微名单的在职员工置 inactive）  -->
+    <select id="selectAllContacts" resultType="com.yidian.easypoints.common.pojo.entity.EmployeeEntity">
+        select id, wecom_user_id, name, department_id, points_balance, cumulative_points, status, created_at, updated_at
+        from employees
+    </select>
+
     <!--  分页查询员工（keyword/部门/状态 + 辖内裁剪，创建倒序；行带部门名）  -->
     <select id="selectPage" parameterType="com.yidian.easypoints.common.pojo.dto.EmployeePageQuery"
             resultType="com.yidian.easypoints.common.pojo.vo.EmployeeVo">
@@ -70,7 +83,7 @@
             </if>
         </where>
         order by e.created_at desc, e.id desc
-        limit #{offset}, #{size}
+        <if test="size != null">limit #{offset}, #{size}</if>
     </select>
 
     <!--  统计分页查询员工总数（同 selectPage 条件）  -->
@@ -135,6 +148,20 @@
             </if>
         </where>
         order by e.created_at desc, e.id desc
+    </select>
+
+    <!--  查询全员积分汇总导出行（xlsx 定稿口径：姓名/可用积分/累计积分；辖内裁剪，累计积分倒序）  -->
+    <select id="selectPointsSummaryRows" parameterType="com.yidian.easypoints.common.pojo.dto.EmployeePageQuery"
+            resultType="com.yidian.easypoints.common.pojo.vo.EmployeeVo">
+        select e.id, e.name, e.points_balance, e.cumulative_points
+        from employees e
+        <where>
+            <if test="deptIds != null">
+                and e.department_id in
+                <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
+            </if>
+        </where>
+        order by e.cumulative_points desc, e.id asc
     </select>
 
 </mapper>

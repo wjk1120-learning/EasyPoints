@@ -25,14 +25,11 @@ public class AppealEntity {
     // 佐证图片 URL 数组 JSON 字符串（选填 ≤9 张）
     private String evidenceImages;
 
-    // 两阶段状态机：pending_department_review → department_rejected(终) 或 department_approved → pending_hr_review → hr_approved | hr_rejected(终)
+    // 一级状态机（文档契约）：pending_review → approved（通过并补分）/ rejected
     private String status;
 
-    // 部门初审人（审计快照，不建外键）
-    private Long departmentReviewerId;
-
-    // 人事复审人（审计快照，不建外键）
-    private Long hrReviewerId;
+    // 审核管理员 ID（一级审核时回填，审计快照，不建外键）
+    private Long reviewerId;
 
     // 处理备注（审核时必填）
     private String resultRemark;

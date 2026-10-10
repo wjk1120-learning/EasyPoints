@@ -13,6 +13,9 @@ public class AppealVo extends AppealEntity {
     // 员工姓名（join employees 带出）
     private String employeeName;
 
+    // 关联原积分流水 ID（管理端文档契约字段；仅 targetType=point_record 时=targetId，其余目标为 null）
+    private Long pointRecordId;
+
     // 目标积分流水（仅 targetType=point_record 时非空，联表带出非冗余列）
     private PointRecordEntity pointRecord;
 }

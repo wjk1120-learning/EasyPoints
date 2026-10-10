@@ -24,6 +24,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class GiftServiceImpl implements GiftService {
 
+    // 名称唯一冲突文案（管理端文档契约：范围含已下架礼品）
+    private static final String MSG_NAME_EXISTS = "礼品名称已存在（含已下架礼品）";
+
     private final GiftMapper giftMapper;
 
     private final UploadStorage uploadStorage;
@@ -42,16 +45,21 @@ public class GiftServiceImpl implements GiftService {
         return giftMapper.selectActive();
     }
 
-    // 新建礼品（stock 可缺省为 0）
+    // 新建礼品（stock 可缺省为 0；名称唯一含已下架，并发竞态由 uk_gifts_name 兜底）
     @Override
     @Transactional
     public GiftEntity create(GiftSaveDto dto, AdminIdentity admin) {
         validate(dto);
+        requireNameAbsent(dto.getName().trim(), null);
         GiftEntity gift = new GiftEntity();
         applySave(gift, dto);
         gift.setStock(dto.getStock() == null ? 0 : dto.getStock());
         gift.setStatus(dto.getStatus() == null ? GiftStatus.ACTIVE.getCode() : dto.getStatus());
-        giftMapper.insert(gift);
+        try {
+            giftMapper.insert(gift);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw BusinessException.badRequest(MSG_NAME_EXISTS);
+        }
         log("gift.created", admin, Map.of("gift", gift));
         return gift;
     }
@@ -63,11 +71,16 @@ public class GiftServiceImpl implements GiftService {
     public GiftEntity update(long id, GiftSaveDto dto, AdminIdentity admin) {
         GiftEntity existing = requireGift(id);
         validate(dto);
+        requireNameAbsent(dto.getName().trim(), id);
         applySave(existing, dto);
         if (dto.getStatus() != null) {
             existing.setStatus(dto.getStatus());
         }
-        giftMapper.update(existing);
+        try {
+            giftMapper.update(existing);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw BusinessException.badRequest(MSG_NAME_EXISTS);
+        }
         log("gift.updated", admin, Map.of("gift", existing));
         return giftMapper.selectById(id);
     }
@@ -144,6 +157,13 @@ public class GiftServiceImpl implements GiftService {
             throw BusinessException.notFound("礼品不存在");
         }
         return gift;
+    }
+
+    // 名称唯一校验（范围含已下架礼品；编辑排除自身）
+    private void requireNameAbsent(String name, Long excludeId) {
+        if (giftMapper.countByName(name, excludeId) > 0) {
+            throw BusinessException.badRequest(MSG_NAME_EXISTS);
+        }
     }
 
     // 写操作日志

@@ -17,6 +17,9 @@ public interface VoteOptionMapper {
     // 查询投票选项（按 sort 升序、id 升序稳定排列）
     List<VoteOptionEntity> selectByVoteId(@Param("voteId") Long voteId);
 
+    // 批量查询多个投票的选项（管理端列表行 options 组装）
+    List<VoteOptionEntity> selectByVoteIds(@Param("voteIds") List<Long> voteIds);
+
     // 删除投票全部选项（仅未开始编辑场景调用）
     int deleteByVoteId(@Param("voteId") Long voteId);
 

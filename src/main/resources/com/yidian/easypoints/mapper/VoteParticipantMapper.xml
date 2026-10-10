@@ -77,4 +77,14 @@
         </choose>
     </select>
 
+    <!--  批量查询多个投票的参与人姓名（管理端列表行 participantNames 组装）  -->
+    <select id="selectNamesByVoteIds" resultType="com.yidian.easypoints.vote.pojo.vo.VoteParticipantNameVo">
+        select vp.vote_id as voteId, e.name as employeeName
+        from vote_participants vp
+        join employees e on e.id = vp.employee_id
+        where vp.vote_id in
+        <foreach collection="voteIds" item="voteId" open="(" separator="," close=")">#{voteId}</foreach>
+        order by vp.vote_id asc, e.id asc
+    </select>
+
 </mapper>

@@ -146,7 +146,7 @@ public class OrderServiceImpl implements OrderService {
             throw BusinessException.badRequest("参数格式不合法");
         }
         String remark = dto.getRemark();
-        // 驳回/取消必填处理备注
+        // 驳回必填处理备注
         if (target.isRefund() && (remark == null || remark.isBlank())) {
             throw BusinessException.badRequest("处理备注不能为空");
         }
@@ -155,7 +155,7 @@ public class OrderServiceImpl implements OrderService {
             throw BusinessException.badRequest(
                     "订单状态不能从 " + current.getText() + " 变更为 " + target.getText());
         }
-        // 退分分支：进入驳回/取消（原状态非二者）→ 同事务回补库存 + 退分流水（仅还实时积分）
+        // 退分分支：待审核 → 驳回 → 同事务回补库存 + 退分流水（仅还实时积分）
         if (target.isRefund() && !current.isRefund()) {
             GiftEntity gift = giftMapper.selectByIdForUpdate(order.getGiftId());
             giftMapper.updateStock(gift.getId(), gift.getStock() + 1);
@@ -166,8 +166,7 @@ public class OrderServiceImpl implements OrderService {
                     .sourceId(String.valueOf(order.getId()))
                     .operatorId(admin.id())
                     .operatorName(admin.name())
-                    .remark((target == OrderStatus.REJECTED ? "订单驳回退回积分：" : "订单取消退回积分：")
-                            + order.getGiftName())
+                    .remark("订单驳回退回积分：" + order.getGiftName())
                     .build());
         }
         orderMapper.updateStatus(orderId, target.getCode(), remark);

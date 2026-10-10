@@ -5,6 +5,7 @@ import com.yidian.easypoints.common.pojo.entity.DepartmentEntity;
 import com.yidian.easypoints.common.pojo.entity.EmployeeEntity;
 import com.yidian.easypoints.common.pojo.vo.EmployeeVo;
 import com.yidian.easypoints.common.util.PageUtil;
+import com.yidian.easypoints.common.util.TimeUtil;
 import com.yidian.easypoints.mapper.DepartmentMapper;
 import com.yidian.easypoints.mapper.EmployeeMapper;
 import com.yidian.easypoints.mapper.MessageOutboxMapper;
@@ -24,20 +25,15 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// 员工端积分查询实现：月份归组 = occurredAt 前 7 位（UTC）；月份区间按 [当月1日, 次月1日) 解析
+// 员工端积分查询实现：月份归组与月份区间按业务时区（TimeUtil.BUSINESS_ZONE，东八区）口径
 @Service
 @RequiredArgsConstructor
 public class PointQueryServiceImpl implements PointQueryService {
-
-    // 月份归组格式（UTC 口径，与 ISO-Z 序列化的前 7 位一致）
-    private static final DateTimeFormatter MONTH_KEY = DateTimeFormatter.ofPattern("yyyy-MM");
 
     private final PointRecordMapper pointRecordMapper;
 
@@ -55,9 +51,12 @@ public class PointQueryServiceImpl implements PointQueryService {
         query.setEmployeeId(employeeId);
         // month 可选（不传=全部月份分组返回）
         if (month != null && !month.isBlank()) {
-            LocalDate firstDay = parseMonth(month);
-            query.setMonthStart(firstDay.atStartOfDay(ZoneOffset.UTC).toInstant());
-            query.setMonthEnd(firstDay.plusMonths(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+            try {
+                query.setMonthStart(TimeUtil.monthStart(month));
+                query.setMonthEnd(TimeUtil.monthEnd(month));
+            } catch (Exception e) {
+                throw BusinessException.badRequest("参数格式不合法");
+            }
         }
         applyCategory(query, category, pointsDirection);
         Map<String, List<PointRecordItemVo>> grouped = new LinkedHashMap<>();
@@ -75,10 +74,10 @@ public class PointQueryServiceImpl implements PointQueryService {
         if (employee == null) {
             throw BusinessException.notFound("员工不存在");
         }
-        LocalDate firstDay = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1);
+        LocalDate firstDay = LocalDate.now(TimeUtil.BUSINESS_ZONE).withDayOfMonth(1);
         Integer monthDelta = pointRecordMapper.selectMonthDelta(employeeId,
-                firstDay.atStartOfDay(ZoneOffset.UTC).toInstant(),
-                firstDay.plusMonths(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+                firstDay.atStartOfDay(TimeUtil.BUSINESS_ZONE).toInstant(),
+                firstDay.plusMonths(1).atStartOfDay(TimeUtil.BUSINESS_ZONE).toInstant());
         return new HomeVo(toEmployeeVo(employee), employee.getPointsBalance(), employee.getCumulativePoints(),
                 monthDelta == null ? 0 : monthDelta, messageOutboxMapper.countUnread(employeeId),
                 pointRecordMapper.selectRecentByEmployee(employeeId, 3));
@@ -91,9 +90,12 @@ public class PointQueryServiceImpl implements PointQueryService {
         PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
         HallQuery query = new HallQuery();
         if (month != null && !month.isBlank()) {
-            LocalDate firstDay = parseMonth(month);
-            query.setMonthStart(firstDay.atStartOfDay(ZoneOffset.UTC).toInstant());
-            query.setMonthEnd(firstDay.plusMonths(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+            try {
+                query.setMonthStart(TimeUtil.monthStart(month));
+                query.setMonthEnd(TimeUtil.monthEnd(month));
+            } catch (Exception e) {
+                throw BusinessException.badRequest("参数格式不合法");
+            }
         }
         query.setDirection(direction(pointsDirection));
         query.setKeyword(keyword == null || keyword.isBlank() ? null : keyword.trim());
@@ -102,13 +104,13 @@ public class PointQueryServiceImpl implements PointQueryService {
         return PageResult.of(pointRecordMapper.countHall(query), pointRecordMapper.selectHallPage(query));
     }
 
-    // 大厅增量（角标红点：since 游标字符串比较兼容 ISO-Z）
+    // 大厅增量（角标红点：since 游标宽容解析，兼容 ISO-Z 与 yyyy-MM-dd HH:mm:ss）
     @Override
     public Map<String, Object> hallUnreadCount(String since) {
         Instant sinceInstant = null;
         if (since != null && !since.isBlank()) {
             try {
-                sinceInstant = Instant.parse(since.trim());
+                sinceInstant = TimeUtil.parseInstant(since);
             } catch (Exception e) {
                 throw BusinessException.badRequest("参数格式不合法");
             }
@@ -167,18 +169,9 @@ public class PointQueryServiceImpl implements PointQueryService {
         return null;
     }
 
-    // 月份归组键（UTC）
+    // 月份归组键（业务时区）
     private String monthKey(Instant occurredAt) {
-        return occurredAt.atZone(ZoneOffset.UTC).format(MONTH_KEY);
-    }
-
-    // YYYY-MM → 当月 1 日（非法格式 400）
-    private LocalDate parseMonth(String month) {
-        try {
-            return LocalDate.parse(month.trim() + "-01");
-        } catch (Exception e) {
-            throw BusinessException.badRequest("参数格式不合法");
-        }
+        return TimeUtil.monthKey(occurredAt);
     }
 
     // 流水 → 明细行（附归组键）
@@ -211,6 +204,7 @@ public class PointQueryServiceImpl implements PointQueryService {
         DepartmentEntity department = departmentMapper.selectById(employee.getDepartmentId());
         vo.setDepartmentName(department == null ? null : department.getName());
         vo.setPointsBalance(employee.getPointsBalance());
+        vo.setAvailablePoints(employee.getPointsBalance());
         vo.setCumulativePoints(employee.getCumulativePoints());
         vo.setStatus(employee.getStatus());
         vo.setCreatedAt(employee.getCreatedAt());

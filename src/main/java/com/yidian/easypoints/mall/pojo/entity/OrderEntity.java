@@ -1,5 +1,6 @@
 package com.yidian.easypoints.mall.pojo.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import java.time.Instant;
@@ -13,7 +14,7 @@ public class OrderEntity {
     // 员工 ID（关联 employees.id）
     private Long employeeId;
 
-    // 礼品 ID（关联 gifts.id）
+    // 礼品 ID
     private Long giftId;
 
     // 礼品名快照
@@ -22,10 +23,11 @@ public class OrderEntity {
     // 成交积分快照（仅扣实时积分）
     private Integer pointsCost;
 
-    // 状态机：pending_review→approved→shipped→completed；pending_review/approved→rejected、pending_review→cancelled（终态退分+回补库存）
+    // 状态机（文档契约三态）：pending_review→approved（闭环终点）/rejected（终态退分+回补库存）
     private String status;
 
-    // 审核备注（rejected/cancelled 必填）
+    // 审核备注（驳回必填）；JSON 输出字段名为 remark（管理端文档契约）
+    @JsonProperty("remark")
     private String reviewRemark;
 
     private Instant createdAt;

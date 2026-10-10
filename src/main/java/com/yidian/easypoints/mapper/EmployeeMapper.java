@@ -37,6 +37,12 @@ public interface EmployeeMapper {
     // 更新员工姓名与部门（通讯录同步 upsert 的更新分支）
     int updateContact(@Param("id") Long id, @Param("name") String name, @Param("departmentId") Long departmentId);
 
+    // 更新在职状态（通讯录同步：离职/移出可见范围置 inactive、回归名单重新激活）
+    int updateStatus(@Param("id") Long id, @Param("status") String status);
+
+    // 查询全部员工联系条目（通讯录同步差异计算用）
+    List<EmployeeEntity> selectAllContacts();
+
     // 分页查询员工（keyword 姓名模糊/部门/状态筛选 + 辖内裁剪，创建倒序；行带 departmentName）
     List<EmployeeVo> selectPage(EmployeePageQuery query);
 
@@ -54,4 +60,7 @@ public interface EmployeeMapper {
 
     // 查询员工导出行（xlsx；同列表筛选 keyword/部门/状态 + 辖内裁剪，创建倒序，不分页；行带部门名）
     List<EmployeeVo> selectExportRows(EmployeePageQuery query);
+
+    // 查询全员积分汇总导出行（xlsx 定稿口径；辖内裁剪，累计积分倒序）
+    List<EmployeeVo> selectPointsSummaryRows(EmployeePageQuery query);
 }

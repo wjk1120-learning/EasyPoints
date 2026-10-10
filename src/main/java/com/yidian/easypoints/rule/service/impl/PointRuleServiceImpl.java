@@ -3,11 +3,14 @@ package com.yidian.easypoints.rule.service.impl;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.util.JsonUtil;
+import com.yidian.easypoints.mapper.AdminMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
 import com.yidian.easypoints.mapper.PointRuleMapper;
+import com.yidian.easypoints.auth.pojo.entity.AdminEntity;
 import com.yidian.easypoints.rule.enums.RuleStatus;
 import com.yidian.easypoints.rule.pojo.dto.RuleSaveDto;
 import com.yidian.easypoints.rule.pojo.entity.PointRuleEntity;
+import com.yidian.easypoints.rule.pojo.vo.RuleContentVo;
 import com.yidian.easypoints.rule.pojo.vo.RuleVo;
 import com.yidian.easypoints.rule.service.PointRuleService;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
@@ -23,7 +26,15 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PointRuleServiceImpl implements PointRuleService {
 
+    // 单对象契约内容长度上限（100KB）
+    private static final int MAX_CONTENT_CHARS = 100 * 1024;
+
+    // 无任何已发布规则时的默认标题
+    private static final String DEFAULT_TITLE = "积分规则";
+
     private final PointRuleMapper pointRuleMapper;
+
+    private final AdminMapper adminMapper;
 
     private final OperationLogMapper operationLogMapper;
 
@@ -100,6 +111,71 @@ public class PointRuleServiceImpl implements PointRuleService {
                 || (dto.getStatus() != null && RuleStatus.fromCode(dto.getStatus()) == null)) {
             throw BusinessException.badRequest("参数格式不合法");
         }
+    }
+
+    // 当前生效规则内容（文档契约单对象；无已发布规则时 content 为空串）
+    @Override
+    public RuleContentVo currentContent() {
+        List<PointRuleEntity> published = pointRuleMapper.selectPublished();
+        return toContentVo(published.isEmpty() ? null : published.get(0));
+    }
+
+    // 保存当前生效规则内容（upsert 最新 published 单行：已有则原行更新，否则新建；内容变更 version+1）
+    @Override
+    @Transactional
+    public RuleContentVo saveContent(AdminIdentity admin, String content) {
+        if (content == null || content.isBlank()) {
+            throw BusinessException.badRequest("规则内容不能为空");
+        }
+        if (content.length() > MAX_CONTENT_CHARS) {
+            throw BusinessException.badRequest("规则内容超出长度上限（100KB）");
+        }
+        List<PointRuleEntity> published = pointRuleMapper.selectPublished();
+        PointRuleEntity rule = published.isEmpty() ? null : published.get(0);
+        if (rule == null) {
+            rule = new PointRuleEntity();
+            rule.setTitle(DEFAULT_TITLE);
+            rule.setContent(content);
+            rule.setVersion(1);
+            rule.setStatus(RuleStatus.PUBLISHED.getCode());
+            rule.setUpdatedBy(admin.id());
+            pointRuleMapper.insert(rule);
+        } else {
+            if (!content.equals(rule.getContent())) {
+                rule.setVersion(rule.getVersion() + 1);
+            }
+            rule.setContent(content);
+            rule.setUpdatedBy(admin.id());
+            pointRuleMapper.update(rule);
+        }
+        OperationLogEntity log = new OperationLogEntity();
+        log.setActorId(String.valueOf(admin.id()));
+        log.setAction("rule.updated");
+        log.setPayload(JsonUtil.toJson(Map.of("ruleId", rule.getId(), "version", rule.getVersion())));
+        operationLogMapper.insert(log);
+        return toContentVo(pointRuleMapper.selectById(rule.getId()));
+    }
+
+    // 规则实体 → 单对象契约 VO（updatedBy 解析为管理员姓名）
+    private RuleContentVo toContentVo(PointRuleEntity rule) {
+        RuleContentVo vo = new RuleContentVo();
+        if (rule == null) {
+            vo.setContent("");
+            return vo;
+        }
+        vo.setContent(rule.getContent());
+        vo.setUpdatedAt(rule.getUpdatedAt());
+        vo.setUpdatedBy(resolveAdminName(rule.getUpdatedBy()));
+        return vo;
+    }
+
+    // 管理员 ID → 姓名（管理员已删除时回退 ID 文本）
+    private String resolveAdminName(Long adminId) {
+        if (adminId == null) {
+            return null;
+        }
+        AdminEntity admin = adminMapper.selectById(adminId);
+        return admin == null || admin.getName() == null ? String.valueOf(adminId) : admin.getName();
     }
 
     // 规则存在性校验

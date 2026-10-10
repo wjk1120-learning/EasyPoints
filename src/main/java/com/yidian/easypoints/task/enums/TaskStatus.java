@@ -2,15 +2,13 @@ package com.yidian.easypoints.task.enums;
 
 import lombok.Getter;
 
-// 任务状态（deleted 为软删除，历史领取记录保留）
+// 任务状态（管理端文档契约：published/unpublished；deleted 为内部软删除值，管理端列表默认过滤）
 @Getter
 public enum TaskStatus {
 
-    DRAFT("draft"),
+    UNPUBLISHED("unpublished"),
 
-    ACTIVE("active"),
-
-    INACTIVE("inactive"),
+    PUBLISHED("published"),
 
     DELETED("deleted");
 

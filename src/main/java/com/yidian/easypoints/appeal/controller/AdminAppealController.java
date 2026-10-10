@@ -6,8 +6,10 @@ import com.yidian.easypoints.appeal.pojo.vo.AppealVo;
 import com.yidian.easypoints.appeal.service.AppealService;
 import com.yidian.easypoints.auth.annotation.CurrentAdmin;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
+import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.response.BaseResult;
 import com.yidian.easypoints.common.response.PageResult;
+import com.yidian.easypoints.common.util.TimeUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 
-// 管理端申诉：列表 + 两阶段审核（hr 阶段仅 super/hr）
+// 管理端申诉：列表 + 一级审核（文档契约三态；部门管理员仅辖内）
 @RestController
 @RequestMapping("/admin/appeals")
 @RequiredArgsConstructor
@@ -35,14 +37,26 @@ public class AdminAppealController {
                                                  @RequestParam(required = false) String createdAfter,
                                                  @RequestParam(required = false) Integer page,
                                                  @RequestParam(required = false) Integer pageSize) {
-        Instant after = createdAfter == null || createdAfter.isBlank() ? null : Instant.parse(createdAfter);
-        return BaseResult.success(appealService.adminPage(admin, status, employeeId, after, page, pageSize));
+        return BaseResult.success(appealService.adminPage(admin, status, employeeId,
+                parseInstant(createdAfter), page, pageSize));
     }
 
-    // 两阶段审核（stage=department|hr；每次审核均写日志与通知）
+    // 一级审核（{status: approved|rejected, resultRemark 必填}；通过且目标为扣分流水自动补分；写日志与通知）
     @PostMapping("/{id}/review")
     public BaseResult<AppealEntity> review(@CurrentAdmin AdminIdentity admin, @PathVariable long id,
                                            @RequestBody AppealReviewDto dto) {
         return BaseResult.success(appealService.review(admin, id, dto));
+    }
+
+    // 时间参数解析（ISO-Z 或 yyyy-MM-dd HH:mm[:ss]；空串放行；非法值 400 而非 500）
+    private Instant parseInstant(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return TimeUtil.parseInstant(value);
+        } catch (Exception e) {
+            throw BusinessException.badRequest("参数格式不合法");
+        }
     }
 }

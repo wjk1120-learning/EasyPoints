@@ -34,22 +34,13 @@ public interface AppealMapper {
     // 统计管理端申诉总数（同 selectPage 条件）
     long countPage(AppealAdminQuery query);
 
-    // 写入部门初审结果（状态 + 初审人 + 处理备注）
-    int updateDepartmentReview(@Param("id") Long id, @Param("status") String status,
-                               @Param("departmentReviewerId") Long departmentReviewerId,
-                               @Param("resultRemark") String resultRemark);
-
-    // 部门初审通过（写初审人+备注，状态一步进入待人事复审——department_approved 不作为停留态）
-    int updateDepartmentApproved(@Param("id") Long id, @Param("departmentReviewerId") Long departmentReviewerId,
-                                 @Param("resultRemark") String resultRemark);
-
-    // 写入人事复审结果（状态 + 复审人 + 处理备注）
-    int updateHrReview(@Param("id") Long id, @Param("status") String status,
-                       @Param("hrReviewerId") Long hrReviewerId, @Param("resultRemark") String resultRemark);
+    // 写入一级审核结果（状态 + 审核人 + 处理备注）
+    int updateReview(@Param("id") Long id, @Param("status") String status,
+                     @Param("reviewerId") Long reviewerId, @Param("resultRemark") String resultRemark);
 
     // 统计同一目标的申诉数（>0 即重复申诉，前置校验；唯一键兜底）
     int countByTarget(@Param("targetType") String targetType, @Param("targetId") Long targetId);
 
-    // 统计待处理申诉数（两阶段待办合计；deptIds 辖内裁剪，null=全局）
+    // 统计待处理申诉数（审核中心待办；deptIds 辖内裁剪，null=全局）
     long countPending(@Param("deptIds") List<Long> deptIds);
 }

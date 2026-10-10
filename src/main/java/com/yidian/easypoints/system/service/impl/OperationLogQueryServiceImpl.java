@@ -4,6 +4,7 @@ import com.yidian.easypoints.auth.pojo.entity.AdminEntity;
 import com.yidian.easypoints.common.pojo.entity.EmployeeEntity;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.common.util.PageUtil;
+import com.yidian.easypoints.common.util.TimeUtil;
 import com.yidian.easypoints.mapper.AdminMapper;
 import com.yidian.easypoints.mapper.EmployeeMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
@@ -16,7 +17,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
@@ -27,9 +27,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OperationLogQueryServiceImpl implements OperationLogQueryService {
 
-    // traceId 的日期段格式（UTC）
+    // traceId 的日期段格式（业务时区）
     private static final DateTimeFormatter TRACE_DATE = DateTimeFormatter.ofPattern("yyyyMMdd")
-            .withZone(ZoneOffset.UTC);
+            .withZone(TimeUtil.BUSINESS_ZONE);
 
     private final OperationLogMapper operationLogMapper;
 
@@ -39,15 +39,16 @@ public class OperationLogQueryServiceImpl implements OperationLogQueryService {
 
     // 日志分页 + 富化
     @Override
-    public PageResult<OpLogVo> page(String action, String actorId, Instant createdAfter, Instant createdBefore,
-                                    Integer page, Integer pageSize) {
+    public PageResult<OpLogVo> page(String action, String actorId, String type, Instant createdAfter,
+                                    Instant createdBefore, Integer page, Integer pageSize) {
         PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
-        List<OperationLogEntity> rows = operationLogMapper.selectPage(action, actorId, createdAfter, createdBefore,
-                window.offset(), window.pageSize());
+        List<OperationLogEntity> rows = operationLogMapper.selectPage(action, actorId, type, createdAfter,
+                createdBefore, window.offset(), window.pageSize());
         Map<Long, String> employeeNames = loadEmployeeNames(rows);
         Map<Long, String> adminNames = loadAdminNames(rows);
         List<OpLogVo> enriched = rows.stream().map(row -> enrich(row, employeeNames, adminNames)).toList();
-        return PageResult.of(operationLogMapper.countPage(action, actorId, createdAfter, createdBefore), enriched);
+        return PageResult.of(operationLogMapper.countPage(action, actorId, type, createdAfter, createdBefore),
+                enriched);
     }
 
     // 单行富化
@@ -68,6 +69,8 @@ public class OperationLogQueryServiceImpl implements OperationLogQueryService {
         vo.setActionText(OperationLogEnricher.actionText(row.getAction(), payload));
         vo.setActorText(actorText(row, employeeNames, adminNames));
         vo.setBusinessSummary(OperationLogEnricher.businessSummary(row.getAction(), payload));
+        vo.setTargetLabel(OperationLogEnricher.targetLabel(row.getAction(), payload));
+        vo.setRemark(OperationLogEnricher.remarkOf(payload));
         vo.setTraceId("trace-" + TRACE_DATE.format(row.getCreatedAt()) + "-"
                 + sanitize(OperationLogEnricher.traceBusinessKey(row.getAction(), payload, row.getId())));
         vo.setResultText("成功");

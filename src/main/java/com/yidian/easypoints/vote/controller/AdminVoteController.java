@@ -5,6 +5,7 @@ import com.yidian.easypoints.auth.annotation.CurrentAdmin;
 import com.yidian.easypoints.auth.annotation.RequireContentAdmin;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.util.JsonUtil;
+import com.yidian.easypoints.common.util.TimeUtil;
 import com.yidian.easypoints.mapper.OperationLogMapper;
 import com.yidian.easypoints.common.response.BaseResult;
 import com.yidian.easypoints.common.response.PageResult;
@@ -32,7 +33,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -47,14 +47,16 @@ public class AdminVoteController {
 
     private final OperationLogMapper operationLogMapper;
 
-    // 投票分页（keyword 标题模糊 + 派生状态筛选）
+    // 投票分页（title 标题模糊（文档契约参数，keyword 兼容）+ 派生状态筛选 not_started/in_progress/ended）
     @GetMapping
     @RequireContentAdmin
-    public BaseResult<PageResult<VoteListItemVo>> page(@RequestParam(required = false) String keyword,
+    public BaseResult<PageResult<VoteListItemVo>> page(@RequestParam(required = false) String title,
+                                                       @RequestParam(required = false) String keyword,
                                                        @RequestParam(required = false) String status,
                                                        @RequestParam(required = false) Integer page,
                                                        @RequestParam(required = false) Integer pageSize) {
-        return BaseResult.success(voteService.adminPage(keyword, status, page, pageSize));
+        String resolvedKeyword = title != null && !title.isBlank() ? title : keyword;
+        return BaseResult.success(voteService.adminPage(resolvedKeyword, status, page, pageSize));
     }
 
     // 创建投票
@@ -65,7 +67,15 @@ public class AdminVoteController {
         return ResponseEntity.status(201).body(BaseResult.success(voteService.create(admin, dto)));
     }
 
-    // 编辑投票（仅未开始；voteType 不可改）
+    // 编辑投票（文档契约路由，仅未开始；voteType 不可改）
+    @PostMapping("/{id}/update")
+    @RequireContentAdmin
+    public BaseResult<VoteEntity> updateByPost(@PathVariable long id, @RequestBody VoteUpdateDto dto,
+                                               @CurrentAdmin AdminIdentity admin) {
+        return BaseResult.success(voteService.update(admin, id, dto));
+    }
+
+    // 编辑投票（兼容旧路由，仅未开始；voteType 不可改）
     @PutMapping("/{id}")
     @RequireContentAdmin
     public BaseResult<VoteEntity> update(@PathVariable long id, @RequestBody VoteUpdateDto dto,
@@ -73,49 +83,73 @@ public class AdminVoteController {
         return BaseResult.success(voteService.update(admin, id, dto));
     }
 
-    // 手动关闭（任何状态）
+    // 手动关闭（已结束 400）
     @PostMapping("/{id}/close")
     @RequireContentAdmin
     public BaseResult<VoteEntity> close(@PathVariable long id, @CurrentAdmin AdminIdentity admin) {
         return BaseResult.success(voteService.close(admin, id));
     }
 
-    // 统计（进行中/已结束可查；SQL 聚合）
+    // 统计（文档契约路由，进行中/已结束可查；SQL 聚合）
+    @GetMapping("/{id}/stats")
+    @RequireContentAdmin
+    public BaseResult<VoteStatisticsVo> stats(@PathVariable long id) {
+        return BaseResult.success(voteService.statistics(id));
+    }
+
+    // 统计（兼容旧路由）
     @GetMapping("/{id}/statistics")
     @RequireContentAdmin
     public BaseResult<VoteStatisticsVo> statistics(@PathVariable long id) {
         return BaseResult.success(voteService.statistics(id));
     }
 
-    // 导出 xlsx（基础信息 + 选项统计 + 人员明细三段三 sheet；走统一 Bearer 鉴权）
-    @GetMapping("/{id}/export.xlsx")
+    // 导出 xlsx（文档契约定稿：两 sheet——「投票统计」主题/选项/票数+合计行+最高票行（并列顿号连接）、
+    // 「参与明细」投票人/所选选项（文本）/提交时间）
+    @GetMapping("/{id}/stats.xlsx")
     @RequireContentAdmin
-    public void export(@PathVariable long id, @CurrentAdmin AdminIdentity admin, HttpServletResponse response)
+    public void exportStats(@PathVariable long id, @CurrentAdmin AdminIdentity admin, HttpServletResponse response)
             throws IOException {
+        VoteEntity vote = voteService.requireVoteForExport(id);
         VoteStatisticsVo statistics = voteService.statistics(id);
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        String fileName = "vote-" + id + "-" + LocalDate.now(ZoneOffset.UTC) + ".xlsx";
+        String fileName = "vote-" + id + "-stats-" + LocalDate.now(TimeUtil.BUSINESS_ZONE) + ".xlsx";
         response.setHeader("Content-Disposition", "attachment; filename=" + URLEncoder.encode(fileName, StandardCharsets.UTF_8));
-        // 三段导出：概览单行 → 选项统计 → 人员明细（head 为动态表头，逐 sheet 写出）
         try (var excelWriter = EasyExcel.write(response.getOutputStream()).build()) {
-            var sheet1 = EasyExcel.writerSheet("投票信息").head(List.of(
-                    List.of("投票ID"), List.of("标题"), List.of("应参与"), List.of("已参与"), List.of("参与率(%)"))).build();
-            excelWriter.write(List.of(List.of(id, "", statistics.getTotal(), statistics.getSubmitted(),
-                    statistics.getRate())), sheet1);
-            var sheet2 = EasyExcel.writerSheet("选项统计").head(List.of(
-                    List.of("选项ID"), List.of("选项内容"), List.of("票数"), List.of("占比(%)"))).build();
-            List<List<Object>> optionRows = new ArrayList<>();
-            statistics.getOptions().forEach(option -> optionRows.add(List.of(
-                    option.getOptionId(), option.getContent(), option.getCount(), option.getPercent())));
-            excelWriter.write(optionRows, sheet2);
-            var sheet3 = EasyExcel.writerSheet("人员明细").head(List.of(
-                    List.of("员工ID"), List.of("姓名"), List.of("所选选项ID"), List.of("提交时间"))).build();
+            // sheet1 投票统计：一行一选项（投票主题/选项/票数）+ 尾部合计行 + 最高票选项行（并列顿号连接）
+            var statsSheet = EasyExcel.writerSheet("投票统计").head(List.of(
+                    List.of("投票主题"), List.of("选项"), List.of("票数"))).build();
+            List<List<Object>> statRows = new ArrayList<>();
+            String title = vote.getTitle();
+            long totalVotes = 0;
+            long maxVotes = -1;
+            List<String> topTexts = new ArrayList<>();
+            for (VoteStatisticsVo.OptionStat option : statistics.getOptions()) {
+                statRows.add(List.of(title, option.getContent(), option.getCount()));
+                totalVotes += option.getCount();
+                if (option.getCount() > maxVotes) {
+                    maxVotes = option.getCount();
+                    topTexts.clear();
+                    topTexts.add(option.getContent());
+                } else if (option.getCount() == maxVotes && maxVotes >= 0) {
+                    topTexts.add(option.getContent());
+                }
+            }
+            statRows.add(List.of("合计", "", totalVotes));
+            if (maxVotes > 0) {
+                statRows.add(List.of("最高票", String.join("、", topTexts), maxVotes));
+            }
+            excelWriter.write(statRows, statsSheet);
+            // sheet2 参与明细：投票人/所选选项（文本，顿号连接）/提交时间
+            var detailSheet = EasyExcel.writerSheet("参与明细").head(List.of(
+                    List.of("投票人"), List.of("所选选项"), List.of("提交时间"))).build();
             List<List<Object>> detailRows = new ArrayList<>();
-            statistics.getDetails().forEach(detail -> detailRows.add(List.of(
-                    detail.getEmployeeId(), detail.getEmployeeName(),
-                    String.join(",", detail.getOptionIds().stream().map(String::valueOf).toList()),
-                    detail.getSubmittedAt())));
-            excelWriter.write(detailRows, sheet3);
+            for (VoteStatisticsVo.Detail detail : statistics.getDetails()) {
+                detailRows.add(List.of(detail.getEmployeeName(),
+                        String.join("、", detail.getSelectedTexts()),
+                        TimeUtil.formatDateTime(detail.getSubmittedAt())));
+            }
+            excelWriter.write(detailRows, detailSheet);
         }
         OperationLogEntity log = new OperationLogEntity();
         log.setActorId(String.valueOf(admin.id()));

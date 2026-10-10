@@ -17,6 +17,6 @@ public interface JwtService {
     // 解析结果：subjectId/角色/jti/版本/过期时间（登出拉黑需 exp 计算剩余 TTL）
     record ParsedToken(long subjectId, String typ, String role, String jti, long ver, Instant expiresAt) {}
 
-    // access 剩余有效期（秒；登出黑名单 TTL）
-    long accessTtlSeconds();
+    // access 有效期（秒；管理端与员工端各自独立配置）
+    long accessTtlSeconds(String subjectType);
 }

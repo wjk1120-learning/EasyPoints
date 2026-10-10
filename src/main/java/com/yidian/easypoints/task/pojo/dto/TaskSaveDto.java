@@ -4,7 +4,7 @@ import lombok.Data;
 
 import java.time.Instant;
 
-// 任务新建/编辑入参
+// 任务新建/编辑入参（管理端文档契约口径：deadline 截止日；validFrom/validUntil 为兼容入参）
 @Data
 public class TaskSaveDto {
 
@@ -20,12 +20,15 @@ public class TaskSaveDto {
     // 完成要求
     private String requirement;
 
-    // 有效期起（NULL=立即生效）
+    // 截止日（yyyy-MM-dd，文档契约入参；映射 validUntil=当日 23:59:59，优先于 validUntil）
+    private String deadline;
+
+    // 有效期起（NULL=立即生效；兼容入参）
     private Instant validFrom;
 
-    // 有效期止（NULL=长期有效）
+    // 有效期止（NULL=长期有效；兼容入参，deadline 非空时以 deadline 为准）
     private Instant validUntil;
 
-    // 状态（draft/active/inactive；可空默认 draft）
+    // 状态（published/unpublished；可空默认 unpublished）
     private String status;
 }

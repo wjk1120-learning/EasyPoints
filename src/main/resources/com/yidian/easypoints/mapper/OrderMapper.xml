@@ -49,7 +49,7 @@
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
             </if>
         </where>
-        order by o.created_at desc, o.id desc
+        order by case when o.status = 'pending_review' then 0 else 1 end, o.created_at desc, o.id desc
         limit #{offset}, #{size}
     </select>
 
@@ -77,13 +77,13 @@
         where id = #{id}
     </update>
 
-    <!--  统计员工对某礼品的有效订单数（排除驳回/取消；单人限兑校验）  -->
+    <!--  统计员工对某礼品的有效订单数（排除驳回；单人限兑校验）  -->
     <select id="countActiveByEmployeeAndGift" resultType="int">
         select count(*)
         from orders
         where employee_id = #{employeeId}
           and gift_id = #{giftId}
-          and status not in ('rejected', 'cancelled')
+          and status != 'rejected'
     </select>
 
     <!--  统计待审核订单数（审核中心待办；deptIds 辖内裁剪）  -->
@@ -115,7 +115,7 @@
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
             </if>
         </where>
-        order by o.created_at desc, o.id desc
+        order by case when o.status = 'pending_review' then 0 else 1 end, o.created_at desc, o.id desc
     </select>
 
 </mapper>

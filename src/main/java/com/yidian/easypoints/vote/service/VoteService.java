@@ -31,6 +31,9 @@ public interface VoteService {
     // 统计（进行中/已结束可查；参与率/选项占比/按人明细 SQL 聚合）
     VoteStatisticsVo statistics(long id);
 
+    // 投票存在性校验（导出取标题用；不存在 404）
+    VoteEntity requireVoteForExport(long id);
+
     // 员工端"我的投票"（scope=pending|history，以 vote_participants 为读裁剪依据）
     PageResult<VoteListItemVo> miniappPage(long employeeId, String scope, Integer page, Integer pageSize);
 

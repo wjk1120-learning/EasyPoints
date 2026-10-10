@@ -67,7 +67,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         row.setExpiresAt(Instant.now().plus(refreshTtl(subjectType)));
         row.setCreatedIp(ip);
         refreshTokenMapper.insert(row);
-        return TokenPairVo.of(access.token(), refreshRaw, jwtService.accessTtlSeconds());
+        return TokenPairVo.of(access.token(), refreshRaw, jwtService.accessTtlSeconds(subjectType));
     }
 
     // 刷新旋转：校验 → 防并发条件替换 → 发新对（同 family）
@@ -110,7 +110,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         next.setAccessJti(access.jti());
         next.setExpiresAt(Instant.now().plus(refreshTtl(row.getSubjectType())));
         refreshTokenMapper.insert(next);
-        return new RotationResult(TokenPairVo.of(access.token(), refreshRaw, jwtService.accessTtlSeconds()),
+        return new RotationResult(TokenPairVo.of(access.token(), refreshRaw, jwtService.accessTtlSeconds(row.getSubjectType())),
                 row.getSubjectType(), row.getSubjectId());
     }
 
@@ -143,7 +143,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     @Transactional
     public int revokeAllFamilies(String subjectType, long subjectId) {
         for (String jti : refreshTokenMapper.selectActiveAccessJtisBySubject(subjectType, subjectId)) {
-            revocationService.blacklistAccess(jti, Duration.ofSeconds(jwtService.accessTtlSeconds()));
+            revocationService.blacklistAccess(jti, Duration.ofSeconds(jwtService.accessTtlSeconds(subjectType)));
         }
         return refreshTokenMapper.revokeBySubject(subjectType, subjectId, Instant.now());
     }
@@ -151,7 +151,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     // 撤族 + 拉黑族内活跃 access + 安全日志（记 family/subject，不记令牌本体）
     private void revokeFamilyAndBlacklist(long familyId, String subjectType, long subjectId) {
         for (String jti : refreshTokenMapper.selectActiveAccessJtisByFamilyId(familyId)) {
-            revocationService.blacklistAccess(jti, Duration.ofSeconds(jwtService.accessTtlSeconds()));
+            revocationService.blacklistAccess(jti, Duration.ofSeconds(jwtService.accessTtlSeconds(subjectType)));
         }
         refreshTokenMapper.revokeByFamilyId(familyId, Instant.now());
         log.warn("检测到退役刷新令牌重用，已撤销会话族: familyId={}, subject={}:{}", familyId, subjectType, subjectId);

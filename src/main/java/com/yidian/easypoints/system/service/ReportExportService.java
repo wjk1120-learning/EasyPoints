@@ -21,11 +21,14 @@ public interface ReportExportService {
     void exportEmployees(AdminIdentity admin, String keyword, Long departmentId, String status,
                          HttpServletResponse response);
 
-    // 订单导出（orders-YYYY-MM-DD.xlsx；status/employeeId/时间开区间 (after,before) 筛选）
+    // 全员积分汇总导出（points-summary-YYYY-MM-DD.xlsx；文档契约：无参数；列 姓名/可用积分/累计积分）
+    void exportPointsSummary(AdminIdentity admin, HttpServletResponse response);
+
+    // 兑换记录导出（orders.xlsx 定稿口径：姓名/兑换商品/兑换时间；status/employeeId/时间开区间筛选）
     void exportOrders(AdminIdentity admin, String status, Long employeeId, Instant createdAfter,
                       Instant createdBefore, HttpServletResponse response);
 
-    // 任务领取导出（task-claims-YYYY-MM-DD.xlsx；status/employeeId/时间开区间 (after,before) 筛选）
+    // 任务审核记录导出（定稿口径：任务领取人/状态/任务名称/任务成果；status/employeeId/时间开区间筛选）
     void exportTaskClaims(AdminIdentity admin, String status, Long employeeId, Instant createdAfter,
                           Instant createdBefore, HttpServletResponse response);
 }

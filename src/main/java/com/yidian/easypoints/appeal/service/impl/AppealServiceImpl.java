@@ -27,7 +27,9 @@ import com.yidian.easypoints.mapper.TaskClaimMapper;
 import com.yidian.easypoints.mall.enums.OrderStatus;
 import com.yidian.easypoints.mall.pojo.entity.OrderEntity;
 import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
+import com.yidian.easypoints.point.pojo.dto.LedgerInput;
 import com.yidian.easypoints.point.pojo.entity.PointRecordEntity;
+import com.yidian.easypoints.point.service.PointsLedgerService;
 import com.yidian.easypoints.common.response.PageResult;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import com.yidian.easypoints.task.enums.ClaimStatus;
@@ -42,7 +44,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// 申诉实现：四类目标合法性校验 + 一次性（uk 兜底）+ 两阶段审核（department → hr）
+// 申诉实现：四类目标合法性校验 + 一次性（uk 兜底）+ 一级审核（文档契约三态，通过扣分流水自动补分）
 @Service
 @RequiredArgsConstructor
 public class AppealServiceImpl implements AppealService {
@@ -61,6 +63,8 @@ public class AppealServiceImpl implements AppealService {
     private final OrderMapper orderMapper;
 
     private final PointApplicationMapper pointApplicationMapper;
+
+    private final PointsLedgerService pointsLedgerService;
 
     private final OperationLogMapper operationLogMapper;
 
@@ -95,7 +99,7 @@ public class AppealServiceImpl implements AppealService {
         appeal.setEmployeeId(employeeId);
         appeal.setReason(dto.getReason().trim());
         appeal.setEvidenceImages(evidence == null || evidence.isEmpty() ? null : JsonUtil.toJson(evidence));
-        appeal.setStatus(AppealStatus.PENDING_DEPARTMENT_REVIEW.getCode());
+        appeal.setStatus(AppealStatus.PENDING_REVIEW.getCode());
         try {
             appealMapper.insert(appeal);
         } catch (DuplicateKeyException e) {
@@ -135,61 +139,44 @@ public class AppealServiceImpl implements AppealService {
         return PageResult.of(appealMapper.countPage(query), rows);
     }
 
-    // 两阶段审核
+    // 一级审核（文档契约：{status: approved|rejected, resultRemark}，备注必填；部门管理员仅辖内）
+    // 通过且目标为未冲正的扣分流水 → 同事务生成补分流水（type=reward 双积分同加）
     @Override
     @Transactional
     public AppealEntity review(AdminIdentity admin, long id, AppealReviewDto dto) {
-        AppealEntity appeal = appealMapper.selectByIdForUpdate(id);
-        if (appeal == null) {
-            throw BusinessException.notFound("申诉不存在");
-        }
         if (dto == null || dto.getResultRemark() == null || dto.getResultRemark().isBlank()) {
             throw BusinessException.badRequest("处理备注不能为空");
         }
         boolean approved = "approved".equals(dto.getStatus());
-        boolean rejected = "rejected".equals(dto.getStatus());
-        if (!approved && !rejected) {
+        if (!approved && !"rejected".equals(dto.getStatus())) {
             throw BusinessException.badRequest("参数格式不合法");
+        }
+        AppealEntity appeal = appealMapper.selectByIdForUpdate(id);
+        if (appeal == null) {
+            throw BusinessException.notFound("申诉不存在");
+        }
+        if (!AppealStatus.PENDING_REVIEW.getCode().equals(appeal.getStatus())) {
+            throw BusinessException.badRequest("该申诉已处理完毕");
         }
         EmployeeEntity employee = employeeMapper.selectById(appeal.getEmployeeId());
-        AppealStatus current = AppealStatus.fromCode(appeal.getStatus());
-        // stage=hr 仅 super/hr（department_admin 403）
-        if ("hr".equals(dto.getStage())) {
-            if (!admin.isGlobal()) {
-                throw BusinessException.forbidden("无权操作");
-            }
-            if (current != AppealStatus.PENDING_HR_REVIEW) {
-                throw BusinessException.badRequest("该申诉已处理完毕");
-            }
-            appealMapper.updateHrReview(id,
-                    approved ? AppealStatus.HR_APPROVED.getCode() : AppealStatus.HR_REJECTED.getCode(),
-                    admin.id(), dto.getResultRemark());
-        } else if ("department".equals(dto.getStage())) {
-            // 部门初审：申请人辖内 department_admin 或 super/hr
-            rbacService.requireManageEmployee(admin, employee);
-            if (current != AppealStatus.PENDING_DEPARTMENT_REVIEW) {
-                throw BusinessException.badRequest("该申诉已处理完毕");
-            }
-            if (approved) {
-                // 初审通过：一步进入待人事复审（department_approved 不作停留态，备注与初审人同语句落库）
-                appealMapper.updateDepartmentApproved(id, admin.id(), dto.getResultRemark());
-            } else {
-                appealMapper.updateDepartmentReview(id, AppealStatus.DEPARTMENT_REJECTED.getCode(),
-                        admin.id(), dto.getResultRemark());
-            }
-        } else {
-            throw BusinessException.badRequest("参数格式不合法");
+        rbacService.requireManageEmployee(admin, employee);
+        String resultRemark = dto.getResultRemark().trim();
+        appealMapper.updateReview(id, approved ? AppealStatus.APPROVED.getCode() : AppealStatus.REJECTED.getCode(),
+                admin.id(), resultRemark);
+        if (approved) {
+            compensatePenaltyRecord(admin, appeal, resultRemark);
         }
         AppealEntity updated = appealMapper.selectById(id);
+        // Map.of 不接受 null 值：员工缺失/姓名异常统一归空串
+        String safeEmployeeName = employee == null || employee.getName() == null ? "" : employee.getName();
         OperationLogEntity log = new OperationLogEntity();
         log.setActorId(String.valueOf(admin.id()));
         log.setAction("appeal.reviewed");
         log.setPayload(JsonUtil.toJson(Map.of(
                 "appealId", id,
-                "stage", dto.getStage(),
                 "status", updated.getStatus(),
-                "resultRemark", dto.getResultRemark(),
-                "employeeName", employee == null ? null : employee.getName())));
+                "resultRemark", resultRemark,
+                "employeeName", safeEmployeeName)));
         operationLogMapper.insert(log);
         MessageOutboxEntity outbox = new MessageOutboxEntity();
         outbox.setEmployeeId(appeal.getEmployeeId());
@@ -197,11 +184,35 @@ public class AppealServiceImpl implements AppealService {
         outbox.setPayload(JsonUtil.toJson(Map.of(
                 "reason", appeal.getReason(),
                 "status", updated.getStatus(),
-                "resultRemark", dto.getResultRemark())));
+                "resultRemark", resultRemark)));
         outbox.setStatus("pending");
         outbox.setRetryCount(0);
         messageOutboxMapper.insert(outbox);
         return updated;
+    }
+
+    // 申诉通过补分：目标为扣分流水且未被冲正 → 生成 appeal_compensation 流水（sourceType→type=reward，双积分同加）
+    // 已冲正的原流水跳过（冲正已纠正，防双重补偿）；非扣分流水跳过
+    private void compensatePenaltyRecord(AdminIdentity admin, AppealEntity appeal, String resultRemark) {
+        if (!AppealTargetType.POINT_RECORD.getCode().equals(appeal.getTargetType())) {
+            return;
+        }
+        PointRecordEntity record = pointRecordMapper.selectById(appeal.getTargetId());
+        if (record == null || record.getPointsDelta() >= 0) {
+            return;
+        }
+        if (pointRecordMapper.countReversalOf(record.getId()) > 0) {
+            return;
+        }
+        pointsLedgerService.post(LedgerInput.builder()
+                .employeeId(record.getEmployeeId())
+                .pointsDelta(-record.getPointsDelta())
+                .sourceType("appeal_compensation")
+                .sourceId(String.valueOf(appeal.getId()))
+                .operatorId(admin.id())
+                .operatorName(admin.name())
+                .remark("申诉审核通过补回积分（申诉ID:" + appeal.getId() + "）：" + resultRemark)
+                .build());
     }
 
     // 四类目标校验（本人/存在性/可申诉状态）
@@ -244,8 +255,13 @@ public class AppealServiceImpl implements AppealService {
         }
     }
 
-    // point_record 目标批量附带完整流水对象（联表带出语义由二次批量查询实现）
+    // point_record 目标批量附带完整流水对象与 pointRecordId（联表带出语义由二次批量查询实现）
     private void attachPointRecords(List<AppealVo> rows) {
+        for (AppealVo row : rows) {
+            if (AppealTargetType.POINT_RECORD.getCode().equals(row.getTargetType())) {
+                row.setPointRecordId(row.getTargetId());
+            }
+        }
         List<Long> recordIds = rows.stream()
                 .filter(row -> AppealTargetType.POINT_RECORD.getCode().equals(row.getTargetType()))
                 .map(AppealVo::getTargetId).toList();

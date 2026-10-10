@@ -20,9 +20,9 @@ public class EmployeePageQuery {
     // 辖内部门集合（department_admin 裁剪用；super/hr 传 null 不裁剪）
     private List<Long> deptIds;
 
-    // 分页偏移（已规范化）
-    private int offset;
+    // 分页偏移（已规范化；size 为 null 时全量不生效）
+    private Integer offset;
 
-    // 每页条数（已规范化）
-    private int size;
+    // 每页条数（已规范化；null=全量，小表专用口径）
+    private Integer size;
 }

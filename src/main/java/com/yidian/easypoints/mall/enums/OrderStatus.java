@@ -2,8 +2,8 @@ package com.yidian.easypoints.mall.enums;
 
 import lombok.Getter;
 
-// 订单状态机：pending_review→approved→shipped→completed；pending_review/approved→rejected、pending_review→cancelled
-// rejected/cancelled/completed 为终态；进入 rejected/cancelled（自非终态）触发退分+回补库存
+// 订单状态机（管理端文档契约三态）：pending_review → approved（审核通过即闭环终点）/ rejected
+// rejected 为终态并触发退分+回补库存；历史 shipped/completed/cancelled 概念废弃（迁移脚本归并）
 @Getter
 public enum OrderStatus {
 
@@ -11,13 +11,7 @@ public enum OrderStatus {
 
     APPROVED("approved", "已通过"),
 
-    SHIPPED("shipped", "已发货"),
-
-    COMPLETED("completed", "已完成"),
-
-    REJECTED("rejected", "已驳回"),
-
-    CANCELLED("cancelled", "已取消");
+    REJECTED("rejected", "已驳回");
 
     // 数据库存储值
     private final String code;
@@ -30,24 +24,22 @@ public enum OrderStatus {
         this.text = text;
     }
 
-    // 状态机流转校验（终态不可再变更）
+    // 状态机流转校验：仅待审核可流转至通过/驳回，approved/rejected 均为终态不可再变更
     public boolean canTransitionTo(OrderStatus target) {
         return switch (this) {
-            case PENDING_REVIEW -> target == APPROVED || target == REJECTED || target == CANCELLED;
-            case APPROVED -> target == SHIPPED || target == REJECTED;
-            case SHIPPED -> target == COMPLETED;
+            case PENDING_REVIEW -> target == APPROVED || target == REJECTED;
             default -> false;
         };
     }
 
     // 是否终态
     public boolean isTerminal() {
-        return this == COMPLETED || this == REJECTED || this == CANCELLED;
+        return this == APPROVED || this == REJECTED;
     }
 
-    // 是否退分态（驳回/取消，进入时退实时积分并回补库存）
+    // 是否退分态（驳回进入时退实时积分并回补库存）
     public boolean isRefund() {
-        return this == REJECTED || this == CANCELLED;
+        return this == REJECTED;
     }
 
     // 按存储值解析（非法值返回 null 由调用方转 400）

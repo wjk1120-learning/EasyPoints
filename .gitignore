@@ -1,14 +1,56 @@
-# ---- 构建产物 / IDE / 运行时目录 ----
+# ---- 构建产物 ----
 target/
 *.class
-*.log
-uploads/
+dependency-reduced-pom.xml
+flattened-pom.xml
+pom.xml.tag
+pom.xml.next
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+
+# ---- IDE / 编辑器 ----
 .idea/
 *.iml
+*.ipr
+*.iws
 .vscode/
+*.code-workspace
+.history/
 .classpath
 .project
 .settings/
+.factorypath
+nbproject/private/
+nbactions.xml
+
+# ---- 运行时产物与日志 ----
+logs/
+*.log
+*.log.*
+*.hprof
+hs_err_pid*
+replay_pid*
+.java_pid*
+.attach_pid*
+uploads/
+
+# ---- 编辑器/合并临时文件 ----
+*.tmp
+*~
+*.swp
+*.orig
+*.rej
+
+# ---- 操作系统垃圾 ----
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ---- 本地工具/AI 会话产物 ----
+.zcode/
+
+# ---- 本地工作文档（不入库）----
+docs/
 
 # ---- 敏感配置：真实凭据绝不入库 ----
 # prod 真实值文件现位于 src/main/resources/application-prod.yaml（已填真实密码），

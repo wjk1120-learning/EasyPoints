@@ -25,6 +25,9 @@ public class EmployeeVo {
     // 实时积分（可用余额）
     private Integer pointsBalance;
 
+    // 可用积分（管理端文档契约字段，=pointsBalance：兑换/扣分扣减的当前可兑换余额）
+    private Integer availablePoints;
+
     // 实际积分（终身累计荣誉分）
     private Integer cumulativePoints;
 

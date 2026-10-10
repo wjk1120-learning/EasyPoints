@@ -24,8 +24,11 @@ public final class MessageTextMappings {
             "rejected", "已驳回",
             "cancelled", "已取消");
 
-    // 申诉状态中文（两阶段）
+    // 申诉状态中文（一级三态为现行口径；两阶段历史值保留供未派发存量消息富化）
     public static final Map<String, String> APPEAL_STATUS = Map.of(
+            "pending_review", "待审核",
+            "approved", "审核通过",
+            "rejected", "已驳回",
             "pending_department_review", "待部门审核",
             "department_approved", "部门初审通过",
             "pending_hr_review", "待人事审核",
