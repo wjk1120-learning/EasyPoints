@@ -12,7 +12,16 @@ import com.yidian.easypoints.mapper.VoteOptionMapper;
 import com.yidian.easypoints.mapper.VoteParticipantMapper;
 import com.yidian.easypoints.mapper.VoteSubmissionMapper;
 import com.yidian.easypoints.common.response.PageResult;
+import com.yidian.easypoints.application.pojo.entity.PointApplicationEntity;
+import com.yidian.easypoints.mapper.OperationLogMapper;
+import com.yidian.easypoints.mapper.PointApplicationMapper;
+import com.yidian.easypoints.mapper.TaskClaimMapper;
+import com.yidian.easypoints.mapper.VoteMapper;
+import com.yidian.easypoints.mapper.VoteOptionMapper;
+import com.yidian.easypoints.mapper.VoteParticipantMapper;
+import com.yidian.easypoints.mapper.VoteSubmissionMapper;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
+import com.yidian.easypoints.task.pojo.vo.TaskClaimVo;
 import com.yidian.easypoints.vote.enums.VoteDerivedStatus;
 import com.yidian.easypoints.vote.enums.VoteType;
 import com.yidian.easypoints.vote.pojo.dto.VoteAdminQuery;
@@ -53,6 +62,10 @@ public class VoteServiceImpl implements VoteService {
     private final VoteParticipantMapper voteParticipantMapper;
 
     private final VoteSubmissionMapper voteSubmissionMapper;
+
+    private final TaskClaimMapper taskClaimMapper;
+
+    private final PointApplicationMapper pointApplicationMapper;
 
     private final OperationLogMapper operationLogMapper;
 
@@ -189,7 +202,7 @@ public class VoteServiceImpl implements VoteService {
         return requireVote(id);
     }
 
-    // 列表行富化：派生状态（文档值）+ 选项 + 参与人姓名（两次批量查询，无 N+1）
+    // 列表行富化：派生状态（文档值）+ 选项 + 参与人 ID/姓名 + 关联业务标签（批量查询，无 N+1）
     private void enrichRows(List<VoteListItemVo> rows) {
         if (rows.isEmpty()) {
             return;
@@ -210,25 +223,106 @@ public class VoteServiceImpl implements VoteService {
             item.setText(option.getContent());
             optionsMap.computeIfAbsent(option.getVoteId(), k -> new ArrayList<>()).add(item);
         }
+        Map<Long, List<Long>> participantIdsMap = new HashMap<>();
         Map<Long, List<String>> namesMap = new HashMap<>();
-        for (VoteParticipantNameVo nameRow : voteParticipantMapper.selectNamesByVoteIds(voteIds)) {
-            namesMap.computeIfAbsent(nameRow.getVoteId(), k -> new ArrayList<>()).add(nameRow.getEmployeeName());
+        for (VoteParticipantNameVo participant : voteParticipantMapper.selectNamesByVoteIds(voteIds)) {
+            participantIdsMap.computeIfAbsent(participant.getVoteId(), k -> new ArrayList<>())
+                    .add(participant.getEmployeeId());
+            namesMap.computeIfAbsent(participant.getVoteId(), k -> new ArrayList<>())
+                    .add(participant.getEmployeeName());
         }
+        // 关联业务标签：task_claim → 「任务 #id · 任务名」；point_application → 「申请 #id · 缘由摘要」
+        Map<Long, TaskClaimVo> claimMap = loadRelatedClaims(rows);
+        Map<Long, PointApplicationEntity> applicationMap = loadRelatedApplications(rows);
         for (VoteListItemVo row : rows) {
             row.setOptions(optionsMap.getOrDefault(row.getId(), List.of()));
+            row.setParticipantIds(participantIdsMap.getOrDefault(row.getId(), List.of()));
             row.setParticipantNames(namesMap.getOrDefault(row.getId(), List.of()));
+            row.setRelatedLabel(relatedLabel(row.getBizType(), row.getBizId(), claimMap, applicationMap));
         }
     }
 
-    // 员工端"我的投票"
+    // 关联任务记录批量装载（仅 task_claim 关联的投票行需要）
+    private Map<Long, TaskClaimVo> loadRelatedClaims(List<VoteListItemVo> rows) {
+        List<Long> ids = rows.stream()
+                .filter(row -> "task_claim".equals(row.getBizType()) && row.getBizId() != null)
+                .map(VoteListItemVo::getBizId).distinct().toList();
+        Map<Long, TaskClaimVo> map = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (TaskClaimVo claim : taskClaimMapper.selectVoByIds(ids)) {
+                map.put(claim.getId(), claim);
+            }
+        }
+        return map;
+    }
+
+    // 关联积分申请批量装载（仅 point_application 关联的投票行需要）
+    private Map<Long, PointApplicationEntity> loadRelatedApplications(List<VoteListItemVo> rows) {
+        List<Long> ids = rows.stream()
+                .filter(row -> "point_application".equals(row.getBizType()) && row.getBizId() != null)
+                .map(VoteListItemVo::getBizId).distinct().toList();
+        Map<Long, PointApplicationEntity> map = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (PointApplicationEntity application : pointApplicationMapper.selectByIds(ids)) {
+                map.put(application.getId(), application);
+            }
+        }
+        return map;
+    }
+
+    // 关联业务标签文本（无关联或目标已删返回 null）
+    private String relatedLabel(String bizType, Long bizId, Map<Long, TaskClaimVo> claimMap,
+                                Map<Long, PointApplicationEntity> applicationMap) {
+        if (bizId == null) {
+            return null;
+        }
+        if ("task_claim".equals(bizType)) {
+            TaskClaimVo claim = claimMap.get(bizId);
+            return claim == null ? null
+                    : "任务 #" + claim.getTaskId() + " · " + truncate(claim.getTaskName());
+        }
+        if ("point_application".equals(bizType)) {
+            PointApplicationEntity application = applicationMap.get(bizId);
+            return application == null ? null
+                    : "申请 #" + application.getId() + " · " + truncate(application.getDescription());
+        }
+        return null;
+    }
+
+    // 标签摘要截断（前 20 字）
+    private String truncate(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        return text.length() <= 20 ? text : text.substring(0, 20) + "…";
+    }
+
+    // 员工端"我的投票"（行内回填小程序契约字段：expired 与 relatedLabel）
     @Override
     public PageResult<VoteListItemVo> miniappPage(long employeeId, String scope, Integer page, Integer pageSize) {
         PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
         String resolvedScope = "history".equals(scope) ? "history" : "pending";
+        List<VoteListItemVo> rows = voteParticipantMapper.selectPageByEmployee(employeeId, resolvedScope,
+                Instant.now(), window.offset(), window.pageSize());
+        enrichMiniappRows(rows);
         return PageResult.of(
-                voteParticipantMapper.countPageByEmployee(employeeId, resolvedScope, Instant.now()),
-                voteParticipantMapper.selectPageByEmployee(employeeId, resolvedScope, Instant.now(),
-                        window.offset(), window.pageSize()));
+                voteParticipantMapper.countPageByEmployee(employeeId, resolvedScope, Instant.now()), rows);
+    }
+
+    // 员工端行富化：expired 截止标记 + relatedLabel 关联业务标签（不含选项/参与人，参与者隐私最小化）
+    private void enrichMiniappRows(List<VoteListItemVo> rows) {
+        if (rows.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (VoteListItemVo row : rows) {
+            row.setExpired(row.getClosedAt() != null || !now.isBefore(row.getEndAt()));
+        }
+        Map<Long, TaskClaimVo> claimMap = loadRelatedClaims(rows);
+        Map<Long, PointApplicationEntity> applicationMap = loadRelatedApplications(rows);
+        for (VoteListItemVo row : rows) {
+            row.setRelatedLabel(relatedLabel(row.getBizType(), row.getBizId(), claimMap, applicationMap));
+        }
     }
 
     // 员工端详情（非参与者 404）

@@ -18,8 +18,11 @@ public class HomeVo {
     // 实时积分（可用余额）
     private int pointsBalance;
 
-    // 实际积分（终身累计）
+    // 实际积分（终身累计；小程序契约别名 actualPoints 口径）
     private int cumulativePoints;
+
+    // 实际积分（小程序契约字段，=cumulativePoints）
+    private int actualPoints;
 
     // 当月实时积分净变动（Σ points_delta）
     private int monthDelta;

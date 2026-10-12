@@ -79,7 +79,8 @@ public class PointQueryServiceImpl implements PointQueryService {
                 firstDay.atStartOfDay(TimeUtil.BUSINESS_ZONE).toInstant(),
                 firstDay.plusMonths(1).atStartOfDay(TimeUtil.BUSINESS_ZONE).toInstant());
         return new HomeVo(toEmployeeVo(employee), employee.getPointsBalance(), employee.getCumulativePoints(),
-                monthDelta == null ? 0 : monthDelta, messageOutboxMapper.countUnread(employeeId),
+                employee.getCumulativePoints(), monthDelta == null ? 0 : monthDelta,
+                messageOutboxMapper.countUnread(employeeId),
                 pointRecordMapper.selectRecentByEmployee(employeeId, 3));
     }
 
@@ -139,6 +140,8 @@ public class PointQueryServiceImpl implements PointQueryService {
             entry.setName(row.getName());
             entry.setDepartmentName(row.getDepartmentName());
             entry.setPoints(row.getPoints());
+            entry.setAvailablePoints(row.getPointsBalance());
+            entry.setActualPoints(row.getCumulativePoints());
             entry.setDimension(realtime ? "realtime" : "cumulative");
             entries.add(entry);
         }

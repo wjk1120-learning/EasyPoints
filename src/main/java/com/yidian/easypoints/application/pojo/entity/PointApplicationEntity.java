@@ -58,4 +58,15 @@ public class PointApplicationEntity {
             return List.of();
         }
     }
+
+    // 状态中文（小程序契约：机器值 status + 展示值 statusText 双输出）
+    @JsonProperty("statusText")
+    public String statusText() {
+        return switch (status == null ? "" : status) {
+            case "pending_review" -> "待审核";
+            case "approved" -> "已通过";
+            case "rejected" -> "已驳回";
+            default -> "";
+        };
+    }
 }

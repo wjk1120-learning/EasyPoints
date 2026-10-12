@@ -23,6 +23,9 @@ public interface TaskMapper {
     // 按主键查询任务
     TaskEntity selectById(@Param("id") Long id);
 
+    // 按主键批量查询任务（员工端"我的任务"行组装用）
+    List<TaskEntity> selectByIds(@Param("ids") List<Long> ids);
+
     // 分页查询管理端任务（含 deleted，创建倒序；status 可选）
     List<TaskEntity> selectPageAdmin(@Param("status") String status, @Param("offset") int offset,
                                      @Param("size") int size);

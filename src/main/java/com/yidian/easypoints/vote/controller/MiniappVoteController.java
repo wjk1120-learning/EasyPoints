@@ -52,4 +52,13 @@ public class MiniappVoteController {
         return ResponseEntity.status(201).body(BaseResult.success(
                 Map.of("submittedAt", voteService.submit(employee.id(), id, dto))));
     }
+
+    // 提交投票（小程序契约路由，与 /submit 等价；返回提交后的投票详情，含 selectedOptionIds）
+    @PostMapping("/{id}/ballots")
+    public ResponseEntity<BaseResult<VoteDetailVo>> ballots(@CurrentEmployee EmployeeIdentity employee,
+                                                            @PathVariable long id,
+                                                            @RequestBody VoteSubmitDto dto) {
+        voteService.submit(employee.id(), id, dto);
+        return ResponseEntity.status(201).body(BaseResult.success(voteService.detail(employee.id(), id)));
+    }
 }

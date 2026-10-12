@@ -19,6 +19,9 @@ public interface PointApplicationMapper {
     // 按主键查询申请
     PointApplicationEntity selectById(@Param("id") Long id);
 
+    // 按主键批量查询申请（申诉工单/投票 relatedLabel 组装用）
+    List<PointApplicationEntity> selectByIds(@Param("ids") List<Long> ids);
+
     // 按主键锁行查询申请（审核事务内防重复入账）
     PointApplicationEntity selectByIdForUpdate(@Param("id") Long id);
 

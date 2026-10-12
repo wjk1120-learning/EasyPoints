@@ -103,7 +103,8 @@
 
     <!--  实时积分榜（过滤离职，points_balance 降序；同分按 id 稳定排序）  -->
     <select id="selectLeaderboardByBalance" resultType="com.yidian.easypoints.point.pojo.vo.LeaderboardRowVo">
-        select e.id, e.name, d.name as department_name, e.points_balance as points
+        select e.id, e.name, d.name as department_name, e.points_balance as points,
+               e.points_balance, e.cumulative_points
         from employees e
         left join departments d on d.id = e.department_id
         where e.status != 'inactive'
@@ -112,7 +113,8 @@
 
     <!--  实际积分榜（过滤离职，cumulative_points 降序）  -->
     <select id="selectLeaderboardByCumulative" resultType="com.yidian.easypoints.point.pojo.vo.LeaderboardRowVo">
-        select e.id, e.name, d.name as department_name, e.cumulative_points as points
+        select e.id, e.name, d.name as department_name, e.cumulative_points as points,
+               e.points_balance, e.cumulative_points
         from employees e
         left join departments d on d.id = e.department_id
         where e.status != 'inactive'

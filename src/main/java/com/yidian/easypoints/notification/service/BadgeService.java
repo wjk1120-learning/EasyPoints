@@ -2,16 +2,12 @@ package com.yidian.easypoints.notification.service;
 
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 
-import java.util.List;
 import java.util.Map;
 
-// 管理端角标：四类工单待办数（部门管理员按辖内裁剪）+ 已看时间记录
-// 红点 = 待办数 > admin_seen.seen_at 之后的增量（列表查询配合 createdAfter 支撑）
+// 管理端角标：四类审核工单待办数聚合（部门管理员按辖内裁剪）
+// 前端契约（2026-10-10 调整）：侧边栏徽标 = 四类待审合计；旧「未读数 + mark-seen 已读」语义已废弃
 public interface BadgeService {
 
-    // 四类待办数 {appealsUnread, ordersUnread, tasksUnread, applicationsUnread}
+    // 四类待审数 {exchangePending, taskPending, applicationPending, appealPending}
     Map<String, Long> getBadges(AdminIdentity admin);
-
-    // 记录已看时间（keys 支持数组或单 key；非法 key 忽略；返回 {key: seenAt}）
-    Map<String, Object> markSeen(AdminIdentity admin, List<String> keys, String singleKey);
 }

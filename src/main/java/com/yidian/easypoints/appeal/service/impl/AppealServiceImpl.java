@@ -34,6 +34,7 @@ import com.yidian.easypoints.common.response.PageResult;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import com.yidian.easypoints.task.enums.ClaimStatus;
 import com.yidian.easypoints.task.pojo.entity.TaskClaimEntity;
+import com.yidian.easypoints.task.pojo.vo.TaskClaimVo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -136,6 +137,7 @@ public class AppealServiceImpl implements AppealService {
         query.setSize(window.pageSize());
         List<AppealVo> rows = appealMapper.selectPage(query);
         attachPointRecords(rows);
+        attachTargetSummaries(rows);
         return PageResult.of(appealMapper.countPage(query), rows);
     }
 
@@ -253,6 +255,76 @@ public class AppealServiceImpl implements AppealService {
                 }
             }
         }
+    }
+
+    // 四类目标摘要组装（审核申诉的上下文；三类批量装载无 N+1，point_record 复用行内已附流水）
+    private void attachTargetSummaries(List<AppealVo> rows) {
+        Map<Long, TaskClaimVo> claims = loadByIds(targetIds(rows, AppealTargetType.TASK_CLAIM),
+                ids -> taskClaimMapper.selectVoByIds(ids), TaskClaimVo::getId);
+        Map<Long, OrderEntity> orders = loadByIds(targetIds(rows, AppealTargetType.ORDER),
+                ids -> orderMapper.selectByIds(ids), OrderEntity::getId);
+        Map<Long, PointApplicationEntity> applications = loadByIds(targetIds(rows, AppealTargetType.POINT_APPLICATION),
+                ids -> pointApplicationMapper.selectByIds(ids), PointApplicationEntity::getId);
+        for (AppealVo row : rows) {
+            AppealTargetType type = AppealTargetType.fromCode(row.getTargetType());
+            if (type == null) {
+                continue;
+            }
+            AppealVo.TargetSummaryVo summary = new AppealVo.TargetSummaryVo();
+            switch (type) {
+                case POINT_RECORD -> {
+                    PointRecordEntity record = row.getPointRecord();
+                    if (record != null) {
+                        summary.setTitle("积分流水 #" + record.getId());
+                        summary.setContent(record.getRemark());
+                    }
+                }
+                case TASK_CLAIM -> {
+                    TaskClaimVo claim = claims.get(row.getTargetId());
+                    if (claim != null) {
+                        summary.setTitle(claim.getTaskName());
+                        summary.setContent(claim.getSubmittedText());
+                        summary.setReviewRemark(claim.getReviewRemark());
+                    }
+                }
+                case ORDER -> {
+                    OrderEntity order = orders.get(row.getTargetId());
+                    if (order != null) {
+                        summary.setTitle(order.getGiftName());
+                        summary.setContent("兑换积分 " + order.getPointsCost() + " 分");
+                        summary.setReviewRemark(order.getReviewRemark());
+                    }
+                }
+                case POINT_APPLICATION -> {
+                    PointApplicationEntity application = applications.get(row.getTargetId());
+                    if (application != null) {
+                        summary.setTitle(application.getDescription());
+                        summary.setContent("申请分值 " + application.getPoints() + " 分");
+                        summary.setReviewRemark(application.getReviewRemark());
+                    }
+                }
+            }
+            row.setTargetSummary(summary);
+        }
+    }
+
+    // 按目标类型收集去重 ID
+    private List<Long> targetIds(List<AppealVo> rows, AppealTargetType type) {
+        return rows.stream()
+                .filter(row -> type.getCode().equals(row.getTargetType()))
+                .map(AppealVo::getTargetId).distinct().toList();
+    }
+
+    // 批量装载为 ID → 实体映射
+    private <T> Map<Long, T> loadByIds(List<Long> ids, java.util.function.Function<List<Long>, List<T>> loader,
+                                        java.util.function.Function<T, Long> keyMapper) {
+        Map<Long, T> map = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (T entity : loader.apply(ids)) {
+                map.put(keyMapper.apply(entity), entity);
+            }
+        }
+        return map;
     }
 
     // point_record 目标批量附带完整流水对象与 pointRecordId（联表带出语义由二次批量查询实现）

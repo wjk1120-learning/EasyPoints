@@ -20,11 +20,21 @@ public interface TaskClaimMapper {
     // 按主键查询领取记录
     TaskClaimEntity selectById(@Param("id") Long id);
 
+    // 按主键批量查询领取记录（join tasks 带 taskName；申诉 targetSummary / 投票 relatedLabel 组装用）
+    List<TaskClaimVo> selectVoByIds(@Param("ids") List<Long> ids);
+
     // 按主键锁行查询领取记录（审核事务内防重复入账）
     TaskClaimEntity selectByIdForUpdate(@Param("id") Long id);
 
     // 按主键 + 员工查询领取记录（提交前校验仅本人）
     TaskClaimEntity selectByIdAndEmployee(@Param("id") Long id, @Param("employeeId") Long employeeId);
+
+    // 按任务 + 员工查询领取记录（小程序按任务 ID 提交成果：定位本人该任务的记录）
+    TaskClaimEntity selectByTaskAndEmployee(@Param("taskId") Long taskId, @Param("employeeId") Long employeeId);
+
+    // 按员工 + 任务集合查询领取记录（员工端大厅行个人视角状态组装）
+    List<TaskClaimEntity> selectByEmployeeAndTaskIds(@Param("employeeId") Long employeeId,
+                                                     @Param("taskIds") List<Long> taskIds);
 
     // 查询员工在给定任务集合中已领取（任意状态）的任务 ID（任务大厅 claimedByMe 派生）
     List<Long> selectClaimedTaskIds(@Param("employeeId") Long employeeId, @Param("taskIds") List<Long> taskIds);

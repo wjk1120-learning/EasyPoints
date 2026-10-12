@@ -30,15 +30,18 @@ public interface TaskService {
     // 软删除（status=deleted，历史领取保留；同样返回删除前任务数据）
     TaskEntity delete(long id, AdminIdentity admin);
 
-    // 员工端任务大厅（active 且当前时间在有效期内；含 claimedByMe 派生）
-    PageResult<TaskVo> miniappList(long employeeId, Integer page, Integer pageSize);
+    // 员工端任务大厅（scope=all 可领取任务+个人视角状态 / mine 我领取过的；status=open|记录状态）
+    PageResult<TaskVo> miniappList(long employeeId, String scope, Integer page, Integer pageSize);
 
-    // 领取任务（不可领取 404 任务不存在或已下架；重复领取 400）
-    TaskClaimEntity claim(long employeeId, long taskId);
+    // 领取任务（不可领取 404 任务不存在或已下架；重复领取 400）→ 返回更新后的任务行（status=in_progress）
+    TaskVo claim(long employeeId, long taskId);
 
     // 我的任务分页（行内带任务快照，含已下架/删除任务历史）
     PageResult<TaskClaimVo> myClaims(long employeeId, String status, Integer page, Integer pageSize);
 
-    // 提交成果（仅本人且 claimed 可提交；状态置 submitted）
+    // 提交成果（仅本人且 in_progress 可提交；按领取记录 ID；状态置 pending_review）
     TaskClaimEntity submit(long employeeId, long claimId, TaskSubmitDto dto);
+
+    // 按任务 ID 提交成果（小程序契约路由：定位本人该任务的领取记录；content 必填非空）→ 返回任务行（status=pending_review）
+    TaskVo submitByTask(long employeeId, long taskId, TaskSubmitDto dto);
 }

@@ -1,10 +1,12 @@
 package com.yidian.easypoints.appeal.pojo.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import java.time.Instant;
 
 // 申诉（appeals，四类目标、一次性）：uk(target_type, target_id) 落实单条异议仅一次申诉
+// JSON 输出附小程序契约字段：pointRecordId/statusText/resolution（计算字段，存储列不变）
 @Data
 public class AppealEntity {
 
@@ -37,4 +39,27 @@ public class AppealEntity {
     private Instant createdAt;
 
     private Instant updatedAt;
+
+    // 关联积分流水 ID（小程序契约字段；仅 targetType=point_record 时=targetId，其余目标为 null）
+    // 标准 getter 形式：AppealVo 的同名字段 getter 覆盖本方法，两侧语义一致
+    public Long getPointRecordId() {
+        return "point_record".equals(targetType) ? targetId : null;
+    }
+
+    // 状态中文（小程序契约：机器值 status + 展示值 statusText 双输出）
+    @JsonProperty("statusText")
+    public String statusText() {
+        return switch (status == null ? "" : status) {
+            case "pending_review" -> "待审核";
+            case "approved" -> "审核通过";
+            case "rejected" -> "已驳回";
+            default -> "";
+        };
+    }
+
+    // 处理意见（小程序契约字段，=resultRemark）
+    @JsonProperty("resolution")
+    public String resolution() {
+        return resultRemark;
+    }
 }

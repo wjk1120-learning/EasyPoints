@@ -77,9 +77,9 @@
         </choose>
     </select>
 
-    <!--  批量查询多个投票的参与人姓名（管理端列表行 participantNames 组装）  -->
+    <!--  批量查询多个投票的参与人 ID 与姓名（管理端列表行 participantIds/participantNames 组装）  -->
     <select id="selectNamesByVoteIds" resultType="com.yidian.easypoints.vote.pojo.vo.VoteParticipantNameVo">
-        select vp.vote_id as voteId, e.name as employeeName
+        select vp.vote_id as voteId, e.id as employeeId, e.name as employeeName
         from vote_participants vp
         join employees e on e.id = vp.employee_id
         where vp.vote_id in

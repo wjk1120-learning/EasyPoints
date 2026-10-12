@@ -62,14 +62,22 @@
         </where>
     </select>
 
-    <!--  分页查询员工端可领取任务（active 且 now 在有效期内，NULL 边界=不限，创建倒序）  -->
+    <!--  按主键批量查询任务（员工端"我的任务"行组装用）  -->
+    <select id="selectByIds" resultType="com.yidian.easypoints.task.pojo.entity.TaskEntity">
+        select id, name, description, reward_points, requirement, valid_from, valid_until, status, created_by, created_at, updated_at
+        from tasks
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!--  分页查询员工端可领取任务（published 且 now 在有效期内，NULL 边界=不限；截止临近在前、长期有效排最后）  -->
     <select id="selectActiveInWindow" resultType="com.yidian.easypoints.task.pojo.entity.TaskEntity">
         select id, name, description, reward_points, requirement, valid_from, valid_until, status, created_by, created_at, updated_at
         from tasks
         where status = 'published'
           and (valid_from is null or valid_from &lt;= #{now})
           and (valid_until is null or valid_until &gt;= #{now})
-        order by created_at desc, id desc
+        order by (valid_until is null) asc, valid_until asc, id asc
         limit #{offset}, #{size}
     </select>
 

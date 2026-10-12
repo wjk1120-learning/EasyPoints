@@ -61,11 +61,20 @@ public class VoteListItemVo {
     // 派生状态（文档契约：not_started/in_progress/ended；服务层计算回填）
     private String status;
 
+    // 是否已截止（小程序契约字段：手动关闭或到期；服务层回填）
+    private boolean expired;
+
     // 选项列表（文档契约 {id, text}；服务层批量回填）
     private List<OptionItem> options;
 
+    // 参与人 ID 列表（编辑投票回填选人框用；服务层批量回填）
+    private List<Long> participantIds;
+
     // 参与人姓名列表（文档契约可选字段；服务层批量回填）
     private List<String> participantNames;
+
+    // 关联业务标签（服务层回填友好文本，如「任务 #3 · 整理客户回访文档」；无关联为 null）
+    private String relatedLabel;
 
     // 选项条目（文档契约字段名 text）
     @Data
@@ -92,12 +101,6 @@ public class VoteListItemVo {
         return bizId;
     }
 
-    // 关联业务标签（文档契约可选字段；当前无快照，恒 null）
-    @JsonProperty("relatedLabel")
-    public String relatedLabel() {
-        return null;
-    }
-
     // 开始时间（文档契约：yyyy-MM-dd HH:mm）
     @JsonProperty("startTime")
     public String startTime() {
@@ -114,5 +117,23 @@ public class VoteListItemVo {
     @JsonProperty("closed")
     public boolean closed() {
         return closedAt != null;
+    }
+
+    // 投票模式（小程序契约字段，=voteType：single/multiple）
+    @JsonProperty("mode")
+    public String mode() {
+        return voteType;
+    }
+
+    // 本人是否已提交（小程序契约字段，=submittedByMe；员工端列表行有效）
+    @JsonProperty("submitted")
+    public boolean submitted() {
+        return submittedByMe;
+    }
+
+    // 截止时间（小程序契约字段，yyyy-MM-dd HH:mm）
+    @JsonProperty("deadline")
+    public String deadline() {
+        return TimeUtil.formatMinute(endAt);
     }
 }

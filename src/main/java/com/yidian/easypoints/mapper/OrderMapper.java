@@ -18,6 +18,9 @@ public interface OrderMapper {
     // 按主键查询订单
     OrderEntity selectById(@Param("id") Long id);
 
+    // 按主键批量查询订单（申诉工单 targetSummary 组装用）
+    List<OrderEntity> selectByIds(@Param("ids") List<Long> ids);
+
     // 按主键锁行查询订单（审核状态流转事务内防重复退分）
     OrderEntity selectByIdForUpdate(@Param("id") Long id);
 

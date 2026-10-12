@@ -14,7 +14,7 @@ public final class MessageFormatter {
 
     private MessageFormatter() {}
 
-    // 富化消息行（statusText/中文映射 + 按类型派生标题摘要）
+    // 富化消息行（statusText/中文映射 + 按类型派生标题摘要 + payload.voteId 深链提取）
     public static MessageVo format(MessageOutboxEntity entity) {
         MessageVo vo = new MessageVo();
         vo.setId(entity.getId());
@@ -25,8 +25,20 @@ public final class MessageFormatter {
         vo.setReadAt(entity.getReadAt());
         vo.setCreatedAt(entity.getCreatedAt());
         vo.setUpdatedAt(entity.getUpdatedAt());
+        vo.setVoteId(extractVoteId(entity));
         fillTitleAndSummary(vo, entity);
         return vo;
+    }
+
+    // 深链投票 ID（payload 含数值 voteId 时带出，如 vote_invitation；解析失败静默为 null）
+    private static Long extractVoteId(MessageOutboxEntity entity) {
+        try {
+            Map<String, Object> payload = JsonUtil.readMap(entity.getPayload());
+            Object voteId = payload.get("voteId");
+            return voteId instanceof Number number ? number.longValue() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // 按类型派生标题与摘要（payload 字段缺失时跳过对应段）

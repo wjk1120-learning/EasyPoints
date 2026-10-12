@@ -18,4 +18,21 @@ public class AppealVo extends AppealEntity {
 
     // 目标积分流水（仅 targetType=point_record 时非空，联表带出非冗余列）
     private PointRecordEntity pointRecord;
+
+    // 被申诉原记录摘要（审核申诉的上下文：任务名/申请缘由/礼品名 + 成果或说明 + 当时审核备注）
+    private TargetSummaryVo targetSummary;
+
+    // 原记录摘要结构（四类目标统一口径）
+    @Data
+    public static class TargetSummaryVo {
+
+        // 标题：任务名 / 申请缘由 / 礼品名 / 积分流水 #ID
+        private String title;
+
+        // 内容说明：提交成果 / 申请分值 / 兑换积分 / 流水备注
+        private String content;
+
+        // 当时审核备注（驳回理由）
+        private String reviewRemark;
+    }
 }

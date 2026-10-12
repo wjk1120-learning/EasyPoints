@@ -31,6 +31,9 @@ public class MessageVo {
     // 消息摘要（按类型派生）
     private String summary;
 
+    // 关联投票 ID（深链字段：payload 含 voteId 时带出——如 vote_invitation，前端点击直达投票详情；其余为 null）
+    private Long voteId;
+
     private Instant createdAt;
 
     private Instant updatedAt;

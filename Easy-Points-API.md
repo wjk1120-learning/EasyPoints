@@ -208,7 +208,7 @@ POST /miniapp/auth/login
 GET /health
 ```
 
-**响应 `data`**：`{ "status": "UP", "mysqlHost": "localhost", "mysqlPort": 3306, "db": "easy_points" }`（服务/MySQL 可达性）。
+**响应 `data`**：`{ "ok": true, "service": "easy-points-api", "driver": "mysql", "mysqlHost": "localhost", "mysqlPort": 3306, "db": "ok" }`（服务/MySQL 可达性，db 为 "ok"/"error"）。
 
 ---
 
@@ -262,6 +262,7 @@ GET /miniapp/home
 | employee        | Employee                 | 员工档案（含双积分，见 [Employee 结构](#employee-结构)） |
 | pointsBalance   | int                      | 可用积分                               |
 | cumulativePoints| int                      | 累计积分                               |
+| actualPoints    | int                      | 累计积分（小程序契约别名，=cumulativePoints） |
 | monthDelta      | int                      | 本月积分变动（东八区自然月）           |
 | unreadMessages  | long                     | 未读消息数                             |
 | recentRecords   | List\<PointRecord\>      | 最近 3 条流水                          |
@@ -269,6 +270,8 @@ GET /miniapp/home
 ---
 
 ### 2.3 积分大厅（分页）
+
+> 注：小程序端积分大厅页已于 2026-10-10 下线，本组接口（2.3/2.4）前端不再消费，后端保留。
 
 仅展示人工加分/扣分、绩效、冲正来源的公开流水。
 
@@ -338,6 +341,8 @@ GET /miniapp/leaderboard?dimension={dimension}
 | name           | String  | 姓名       |
 | departmentName | String  | 部门名     |
 | points         | Integer | 积分       |
+| availablePoints| Integer | 可用积分（随行带出，两榜同源） |
+| actualPoints   | Integer | 累计积分（小程序契约字段，两榜同源） |
 | dimension      | String  | 维度标识   |
 
 ---
@@ -438,7 +443,9 @@ GET /admin/reports/point-records.xlsx?employeeId={employeeId}&month={month}
 | employeeId | Long   | 是   | 员工 ID       |
 | month      | String | 是   | 月份（yyyy-MM） |
 
-返回 xlsx 二进制流（文件名由前端拼接）。列：员工、部门、实时积分变动、实际积分变动、类型、操作人、时间、备注（完整）、来源类型、来源ID、冲正原流水ID。
+返回 xlsx 二进制流（文件名由前端拼接）。列：员工、部门、**可用积分变动、累计积分变动**、类型、操作人、时间（yyyy-MM-dd HH:mm:ss）、备注（完整）、来源类型、来源ID、冲正原流水ID。
+
+> 列口径（2026-10-10 前端反馈③定稿）：术语统一「可用积分/累计积分」；部门/来源类型/来源ID/冲正原流水ID 为**保留的扩展列**（管理员排查追溯用），定稿即此口径，不加不减。
 
 ---
 
@@ -452,7 +459,7 @@ GET /admin/reports/point-records.xlsx?employeeId={employeeId}&month={month}
 GET /admin/mall/gifts
 ```
 
-**响应 `data`：`PageResult`**，`rows` 为 `List<Gift>`（不传分页返回全量）。**仅内容管理员**（department_admin 403，下同）。
+**响应 `data`：`List<Gift>`（裸数组，小表不设分页）**。**仅内容管理员**（department_admin 403，下同）。
 
 **Gift 结构**
 
@@ -651,26 +658,34 @@ POST /admin/orders/{id}/status
 **请求**
 
 ```
-GET /miniapp/tasks?page={page}&pageSize={pageSize}
+GET /miniapp/tasks?scope={scope}&page={page}&pageSize={pageSize}
 ```
 
-**响应 `data`：`PageResult`**，`rows` 为 `List<Task>`（仅 published 且在有效期内，附 `claimedByMe`）。
+| 查询参数   | 类型   | 必填 | 默认值 | 说明                                            |
+| ---------- | ------ | ---- | ------ | ----------------------------------------------- |
+| scope      | String | 否   | all    | all=全部可领取任务（含个人状态）/ mine=我领取提交过的 |
+| page / pageSize | int | 否  | 1 / 50 | 分页                                            |
+
+**响应 `data`：`PageResult`**，`rows` 为 `List<Task>`。**status 为个人视角状态**（v4.2 小程序契约）：
+`open`（可领取，未领取）/ `in_progress` / `pending_review` / `approved` / `rejected`（本人领取记录状态），
+另附 `statusText` 中文与 `title`（=name）；scope=all 时仅 published 且在有效期内，**截止临近在前、长期有效排最后**。
 
 **Task 结构**
 
 | 字段         | 类型    | 说明                                          |
 | ------------ | ------- | --------------------------------------------- |
 | id           | Long    | 任务 ID                                       |
-| name         | String  | 任务名称（可重名，按批次发布）                |
+| name / title | String  | 任务名称（title 为小程序契约别名，同值）      |
 | description  | String  | 任务描述                                      |
 | rewardPoints | Integer | 奖励积分（>0，审核通过双积分同加）            |
 | requirement  | String  | 完成要求                                      |
 | deadline     | String  | 截止日（yyyy-MM-dd，由 validUntil 推导；null=长期有效） |
 | validFrom / validUntil | String | 有效期起/止（兼容输出，东八区时间） |
-| status       | String  | published / unpublished（deleted 为内部软删值，列表过滤） |
+| status       | String  | 个人视角状态（open/记录状态；见上）           |
+| statusText   | String  | 状态中文（可领取/进行中/待审核/已通过/已驳回）|
+| claimedByMe  | boolean | 本人是否已领取（已领取/已提交/已审恒 true）   |
 | createdBy    | Long    | 创建管理员                                    |
 | createdAt / updatedAt | String | 创建/更新时间                      |
-| claimedByMe  | boolean | 本人是否已领取（仅员工端大厅行）              |
 
 ---
 
@@ -682,9 +697,28 @@ GET /miniapp/tasks?page={page}&pageSize={pageSize}
 POST /miniapp/tasks/{id}/claim
 ```
 
-→ 201，`data` 为任务记录行（status=`in_progress`，见 [TaskRecord 结构](#taskrecord-结构)）。一人一任务仅可领取一次（唯一键兜底）。
+→ 201，`data` 为更新后的**任务行**（status=`in_progress`，见 [Task 结构](#task-结构)）。一人一任务仅可领取一次（唯一键兜底）。
 
 **错误场景**：任务不存在/已下架/不在有效期 404 `任务不存在或已下架`；重复领取 400 `已领取过该任务`。
+
+---
+
+### 5.2b 按任务 ID 提交成果（员工端，小程序契约路由）
+
+**请求**
+
+```
+POST /miniapp/tasks/{id}/submit
+```
+
+**请求体**
+
+| 字段           | 类型         | 必填 | 说明                                 |
+| -------------- | ------------ | ---- | ------------------------------------ |
+| content        | String       | 是   | 成果说明（空 400 `成果说明不能为空`；兼容 text 字段） |
+| evidenceImages | List\<String\> | 否 | 佐证图 URL（≤9 张）                  |
+
+按任务 ID 定位本人领取记录（未领取 400 `请先领取该任务再提交成果`）→ 提交后 status 置 `pending_review` 并回填 `submittedAt`；**截止日后不可提交**。→ 201，`data` 为任务行（status=pending_review）。**本接口不动积分**（审核通过由管理端入账）。
 
 ---
 
@@ -889,6 +923,7 @@ GET /admin/applications?status={status}&employeeId={employeeId}&createdAfter={cr
 | reason         | String       | 贡献描述（存储列 description，输出名 reason）          |
 | evidenceImages | List\<String\> | 佐证图 URL 数组（存储 JSON 字符串，输出数组化）     |
 | status         | String       | pending_review / approved / rejected                   |
+| statusText     | String       | 状态中文（待审核/已通过/已驳回，计算字段）             |
 | reviewRemark   | String       | 审核备注（驳回必填）                                   |
 | reviewerId     | Long         | 审核管理员 ID                                          |
 | reviewedBy     | String       | 审核人姓名（join admins 带出，未审核为 null）          |
@@ -985,10 +1020,21 @@ GET /admin/appeals?status={status}&employeeId={employeeId}&createdAfter={created
 | employeeId / employeeName | Long / String | 申诉员工                              |
 | reason        | String  | 申诉理由                                                 |
 | evidenceImages| String  | 佐证图 URL 数组（JSON 字符串存储且原样输出）             |
+| targetSummary | TargetSummary | 被申诉原记录摘要（审核上下文，四类目标统一结构，见下） |
 | status        | String  | pending_review / approved / rejected                     |
+| statusText    | String  | 状态中文（待审核/审核通过/已驳回，计算字段）             |
+| resolution    | String  | 处理意见（小程序契约别名，=resultRemark）                |
 | reviewerId    | Long    | 审核管理员                                               |
 | resultRemark  | String  | 处理备注（审核必填，员工可见）                           |
 | createdAt / updatedAt | String | 提交/处理时间                                  |
+
+**TargetSummary 结构**（被申诉原记录摘要，审核申诉的上下文）
+
+| 字段         | 类型   | 说明                                                        |
+| ------------ | ------ | ----------------------------------------------------------- |
+| title        | String | 标题：任务名 / 申请缘由 / 礼品名 / `积分流水 #ID`           |
+| content      | String | 内容说明：提交成果 / `申请分值 X 分` / `兑换积分 X 分` / 流水备注 |
+| reviewRemark | String | 当时审核备注（驳回理由；扣分流水无此字段为 null）           |
 
 ---
 
@@ -1110,9 +1156,11 @@ GET /admin/votes?title={title}&status={status}&page={page}&pageSize={pageSize}
 | closed            | boolean | 是否已手动关闭（到期结束不置位，由 status 表达）      |
 | status            | String  | not_started / in_progress / ended（服务端派生回填）   |
 | options           | List    | `[{id, text}]` 选项（批量查询回填）                   |
+| participantIds    | List\<Long\> | 参与人 ID 列表（编辑投票回填选人框用，批量查询回填） |
 | participantCount  | long    | 应参与人数                                            |
 | participantNames  | List\<String\> | 参与人姓名列表（批量查询回填）                 |
 | submittedCount    | long    | 已提交人数                                            |
+| relatedLabel      | String  | 关联业务标签（服务端回填友好文本，如 `任务 #7 · 整理客户回访文档`；普通调研为 null） |
 | createdBy         | Long    | 创建管理员                                            |
 | createdAt / updatedAt | String | 创建/更新时间                                     |
 | submittedByMe     | boolean | 员工端行：本人是否已提交（管理端恒 false）            |
@@ -1126,7 +1174,7 @@ GET /admin/votes?title={title}&status={status}&page={page}&pageSize={pageSize}
     { "id": 11, "title": "月度之星评选", "description": "本月之星投票", "voteType": "single",
       "relatedType": "", "relatedId": null, "relatedLabel": null,
       "startTime": "2026-10-08 09:00", "endTime": "2026-10-12 18:00", "closed": false,
-      "participantCount": 5, "submittedCount": 3, "status": "in_progress",
+      "participantCount": 5, "participantIds": [1, 2, 3, 4, 5], "submittedCount": 3, "status": "in_progress",
       "options": [ { "id": 101, "text": "张三" }, { "id": 102, "text": "李四" } ],
       "participantNames": ["张三", "李四", "王五", "赵六", "钱七"],
       "createdBy": 1, "createdAt": "2026-10-07 10:00:00", "submittedByMe": false } ] }
@@ -1243,7 +1291,15 @@ GET /admin/votes/{id}/stats.xlsx
 GET /miniapp/votes?scope={scope}&page={page}&pageSize={pageSize}
 ```
 
-scope：pending（待参与）/ history（已提交或已结束），以参与人表为读裁剪依据。
+scope：pending（待参与）/ history（已提交或已结束），以参与人表为读裁剪依据。列表行在管理端 Vote 字段基础上附小程序契约字段：
+
+| 字段      | 类型    | 说明                                              |
+| --------- | ------- | ------------------------------------------------- |
+| mode      | String  | 投票模式（=voteType：single/multiple）            |
+| submitted | boolean | 本人是否已提交（=submittedByMe）                  |
+| deadline  | String  | 截止时间（yyyy-MM-dd HH:mm）                      |
+| expired   | boolean | 是否已截止（手动关闭或到期；服务端回填）          |
+| relatedLabel | String | 关联业务标签（如 `任务 #7 · 整理客户回访文档`；普通调研为 null） |
 
 ---
 
@@ -1255,7 +1311,7 @@ scope：pending（待参与）/ history（已提交或已结束），以参与�
 GET /miniapp/votes/{id}
 ```
 
-非参与者 404 `投票不存在`。**响应 `data`**（员工端口径，字段名与管理端略有差异）：`{id,title,description,bizType,bizId,voteType,startAt,endAt,closedAt,status(pending/active/closed),submittedByMe,myOptionIds,mySubmittedAt,options:[{id,content,sort}]}`。
+非参与者 404 `投票不存在`。**响应 `data`**（员工端口径）：`{id,title,description,bizType,bizId,voteType,mode,startAt,endAt,closedAt,status(pending/active/closed),statusText,submittedByMe,submitted,myOptionIds,mySubmittedAt,selectedOptionIds,options:[{id,text,sort}]}`（`mode`/`submitted` 为别名，`options[].text`/`selectedOptionIds` 为小程序契约字段名）。
 
 ---
 
@@ -1264,10 +1320,10 @@ GET /miniapp/votes/{id}
 **请求**
 
 ```
-POST /miniapp/votes/{id}/submit
+POST /miniapp/votes/{id}/ballots      （小程序契约路由；POST /miniapp/votes/{id}/submit 等价保留）
 ```
 
-**请求体**：`{"optionIds":[101]}`（单选恰 1 项；选项须属于该投票）→ 201 `data` 为提交时间字符串。每人限投 1 次、提交后不可改（唯一键兜底）；幂等锁防双击。
+**请求体**：`{"optionIds":[101]}`（单选恰 1 项；选项须属于该投票）→ 201：ballots 路由返回提交后**投票详情**（含 `selectedOptionIds` 回显）；submit 旧路由返回 `{"submittedAt":"..."}`。每人限投 1 次、提交后不可改（唯一键兜底）；幂等锁防双击。
 
 **错误场景**：未开始/已结束 400 `投票未开始` / `投票已结束，无法提交`；未选 400 `请选择投票选项`；选项无效 400 `投票选项无效`；单选多选 400 `该投票为单选，仅能选择1个选项`；重复提交 400 `已提交过投票，不能重复提交`。
 
@@ -1294,6 +1350,7 @@ GET /miniapp/messages?unreadOnly={unreadOnly}&page={page}&pageSize={pageSize}
 | isRead     | boolean | 是否已读                   |
 | readAt     | String  | 已读时间                   |
 | title / summary | String | 标题/摘要（富化后文案）|
+| voteId        | Long    | 深链投票 ID（payload 含 voteId 时带出，如 vote_invitation，点击直达详情；其余 null） |
 | createdAt / updatedAt | String | 时间          |
 
 ### 10.2 / 10.3 标记已读
@@ -1396,7 +1453,7 @@ GET /admin/employees?keyword={keyword}&departmentId={departmentId}&status={statu
 
 ---
 
-### 11.2 待办角标
+### 11.2 待办角标（聚合）
 
 **请求**
 
@@ -1404,25 +1461,16 @@ GET /admin/employees?keyword={keyword}&departmentId={departmentId}&status={statu
 GET /admin/badges
 ```
 
-**响应 `data`**（八键：4 个历史 unread 键 + 4 个文档契约待审聚合键，同源同值；辖内裁剪）：
+**响应 `data`**（四类待审聚合键，与审核中心各 Tab 待审数同口径；辖内裁剪）：
 
 ```json
 { "code": 1, "msg": "成功",
-  "data": { "appealsUnread": 1, "ordersUnread": 2, "tasksUnread": 3, "applicationsUnread": 4,
-            "appealPending": 1, "exchangePending": 2, "taskPending": 3, "applicationPending": 4 } }
+  "data": { "exchangePending": 2, "taskPending": 3, "applicationPending": 4, "appealPending": 1 } }
 ```
 
-### 11.3 角标已读
+> 旧「未读数（appealsUnread 等）+ mark-seen 已读」语义已于 2026-10-10 废弃：徽标 = 四类待审合计，`POST /admin/badges/mark-seen` 接口下线。
 
-**请求**
-
-```
-POST /admin/badges/mark-seen
-```
-
-**请求体**：`{"keys":["appeals","orders"]}`（合法键 appeals/orders/tasks/applications，非法忽略）→ `data` 为各 key 的已看时间。
-
-### 11.4 工作台汇总
+### 11.3 工作台汇总
 
 **请求**
 
@@ -1434,7 +1482,7 @@ GET /admin/dashboard/summary
 
 ---
 
-### 11.5 操作日志（管理端，分页）
+### 11.4 操作日志（管理端，分页）
 
 **请求**
 
@@ -1484,12 +1532,12 @@ GET /admin/operation-logs?type={type}&startTime={startTime}&endTime={endTime}&ac
 
 ---
 
-### 11.6 ~ 11.9 数据导出（管理端，均返回 xlsx 流）
+### 11.5 ~ 11.8 数据导出（管理端，均返回 xlsx 流）
 
 | 接口 | 筛选参数 | 列（定稿口径，不加不减） |
 | ---- | -------- | ------------------------ |
 | `GET /admin/reports/points-summary.xlsx` | 无 | 姓名、可用积分、累计积分（累计倒序） |
-| `GET /admin/reports/employees.xlsx` | keyword/departmentId/status | 姓名、部门、实时积分、实际积分、状态 |
+| `GET /admin/reports/employees.xlsx` | keyword/departmentId/status | 姓名、部门、可用积分、累计积分、状态 |
 | `GET /admin/orders.xlsx` | status/employeeId/createdAfter/Before | 姓名、兑换商品、兑换时间 |
 | `GET /admin/task-records.xlsx`（`/admin/reports/task-claims.xlsx` 等价保留） | status/employeeId/createdAfter/Before | 任务领取人、状态（进行中/待审核/已通过/已驳回）、任务名称、任务成果 |
 
@@ -1497,7 +1545,7 @@ GET /admin/operation-logs?type={type}&startTime={startTime}&endTime={endTime}&ac
 
 ---
 
-### 11.10 佐证图片上传（员工端）
+### 11.9 佐证图片上传（员工端）
 
 **请求**
 
@@ -1514,7 +1562,7 @@ Content-Type: multipart/form-data
 
 ---
 
-### 11.11 静态资源
+### 11.10 静态资源
 
 ```
 GET /uploads/**
@@ -1598,7 +1646,11 @@ GET /uploads/**
 
 ---
 
-**文档版本**: v4.0
+**文档版本**: v4.2
 **最后更新**: 2026-10-10
+
+> v4.2 变更（小程序端契约对齐，R1~R6/R8；R7 AI 升级另行处理）：**R2 任务大厅**——`GET /miniapp/tasks` 增加 `scope=all|mine`，status 改为**个人视角状态**（open/in_progress/pending_review/approved/rejected）并附 `statusText`/`title` 别名，排序改截止临近在前；`claim` 返回任务行（in_progress）；新增小程序契约路由 `POST /miniapp/tasks/{id}/submit`（按任务 ID，`content` 必填非空，返回任务行 pending_review；旧 `/miniapp/task-claims/{id}/submit` 保留兼容）。**R3 投票**——列表附 `mode/submitted/deadline/expired`，员工端行回填 `relatedLabel`；详情附 `mode/submitted/statusText`，`options[].text`/`selectedOptionIds` 输出改名；新增 `POST /miniapp/votes/{id}/ballots` 契约路由（返回提交后详情）。**R4/R5**——申请/申诉行附 `statusText`；申诉行附 `resolution`（=resultRemark）与 `pointRecordId`（point_record 目标=targetId）。**R6 双积分**——home 附 `actualPoints`；排行榜两榜行均附 `availablePoints`/`actualPoints`。**R8 深链**——消息行附 `voteId`（payload 提取）。**口径差异说明（小程序侧适配点）**：响应仍为 `BaseResult{code,msg,data}` 与分页 `{total,rows}`；时间统一 `yyyy-MM-dd HH:mm:ss`（东八区）；冲突类错误统一 400（不引入 409）；申请/申诉待审状态值为 `pending_review`（非 pending）；`GET /miniapp/hall`、`hall/unread-count` 前端已不消费，接口保留。
+
+> v4.1 变更（前端联调反馈处理）：① 投票列表行新增 `participantIds`（编辑投票回填选人框，重名员工场景必须按 ID 回填）；② 申诉列表行新增 `targetSummary {title, content, reviewRemark}`（四类目标统一摘要，任务/申请/订单类申诉不再"盲审"）；③ point-records.xlsx 列头「实时/实际积分变动」更名「可用/累计积分变动」（employees.xlsx 同步），部门/来源等扩展列确认为保留口径；④ 投票 `relatedLabel` 由后端填充友好文本（如 `任务 #7 · 整理客户回访文档`）；⑤ badges 收敛为四类待审聚合键 `{exchangePending, taskPending, applicationPending, appealPending}`，旧未读键与 `POST /admin/badges/mark-seen` 随未读语义废弃下线（admin_seen 表不再建）。
 
 > v4.0 变更（管理端前端文档对齐 + 文档结构重构）：① 接口契约对齐管理端前端需求文档定稿——登录 `token` 字段与管理端 access 12h；时间输出 `yyyy-MM-dd HH:mm:ss`（东八区）；企微 `sync-contacts` 拉取式（自动 inactive/防重入/四计数）；订单三态+`remark` 字段名+待审置顶；申诉一级三态+通过自动补分（appeal_compensation）+`pointRecordId`；申请路由 `/admin/applications`+`pending_review`+`reason/reviewedBy/evidenceImages[]`；流水 type 口径（performance/application）；任务 `published/unpublished`/`deadline`/`POST {id}/delete`/记录路由 `/admin/task-records`（+taskId 筛选）/状态四值/`submittedAt`/`submissionText|Images`/截止日提交拦截；礼品名称唯一（含已下架）；投票 `update|stats|stats.xlsx` 路由/`title` 参数/派生状态三值/纯字符串 options/VO 契约字段/统计 VO 口径/close 已结束 400；规则单对象 `/admin/rules`（100KB）；员工 `availablePoints`+全量模式；badges 聚合键；日志 `type` 六类+`startTime/endTime`+`targetLabel/remark`；五个导出定稿。② 文档结构按模块章节化重排：接口编号化，逐接口补参数表/响应字段表/响应示例/错误场景，新增状态枚举、流水类型对照、action 清单等附录。③ 项目未部署无存量库，`db/01-schema.sql`+`02-seed.sql` 即全新口径。
