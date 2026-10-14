@@ -12,7 +12,8 @@ import java.time.Duration;
 import java.util.List;
 
 // Redis 即时撤销：黑名单（jti）+ 版本号（主体）合并实现，校验用一次 MGET 完成
-// 降级语义由调用方决定：管理端 fail-closed（401）、员工端 fail-open（放行，员工状态实时校验兜底）
+// 降级语义：双端 fail-open（Redis 故障放行并告警）——JWT 验签仍离线强校验，
+// 管理端账号/员工端在职状态每请求实时查库兜底；仅"即时撤销"能力在故障窗口内失效
 @Slf4j
 @Service
 @RequiredArgsConstructor

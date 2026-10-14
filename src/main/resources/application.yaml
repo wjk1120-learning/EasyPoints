@@ -16,7 +16,7 @@
 #   WECOM_MOCK_FAIL               联调模拟派发失败（默认 false）
 #   CORS_ALLOWED_ORIGINS           跨域白名单（逗号分隔；空=同源部署不开跨域）
 server:
-  port: ${API_PORT:3000}
+  port: ${API_PORT:}
 
 spring:
   application:
@@ -32,7 +32,7 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
-      database: ${REDIS_DATABASE:5}
+      database: ${REDIS_DATABASE:}
       timeout: 5s
   servlet:
     multipart:

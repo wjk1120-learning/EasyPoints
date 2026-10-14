@@ -35,10 +35,11 @@ public class AdminReportController {
         return BaseResult.success(reportExportService.pointRecordsPage(admin, month, employeeId, page, pageSize));
     }
 
-    // 积分流水导出（point-records-YYYY-MM-DD.xlsx；employeeId/month 均必填——管理端文档契约：个人月度明细）
+    // 积分流水导出（point-records-YYYY-MM-DD.xlsx；employeeId 必填，month 选填——缺省导出该员工全量流水，
+    // 传值时校验 yyyy-MM 格式，非法 400）
     @GetMapping("/point-records.xlsx")
     public void exportPointRecords(@CurrentAdmin AdminIdentity admin,
-                                   @RequestParam String month,
+                                   @RequestParam(required = false) String month,
                                    @RequestParam Long employeeId,
                                    HttpServletResponse response) {
         reportExportService.exportPointRecords(admin, month, employeeId, response);

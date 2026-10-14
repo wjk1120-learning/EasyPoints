@@ -63,11 +63,12 @@
         where id = #{id}
     </update>
 
-    <!--  查询全部礼品（管理端全量含 inactive）  -->
-    <select id="selectAll" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
+    <!--  分页查询全部礼品（管理端全量含 inactive；size 为 null 时全量）  -->
+    <select id="selectAllPaged" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
         select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
         from gifts
         order by id asc
+        <if test="size != null">limit #{offset}, #{size}</if>
     </select>
 
     <!--  查询上架礼品（员工端仅 status=active；库存 0 由前端置灰）  -->

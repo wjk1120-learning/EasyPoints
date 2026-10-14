@@ -8,6 +8,7 @@ import com.yidian.easypoints.mall.pojo.dto.GiftStockAdjustDto;
 import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
 import com.yidian.easypoints.mall.service.GiftService;
 import com.yidian.easypoints.common.response.BaseResult;
+import com.yidian.easypoints.common.response.PageResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
-
 // 管理端礼品管理（内容管理类接口，department_admin 403 无权操作礼品）
 @RestController
 @RequestMapping("/admin/mall/gifts")
@@ -30,11 +29,12 @@ public class AdminGiftController {
 
     private final GiftService giftService;
 
-    // 全量礼品列表（含 inactive）
+    // 礼品列表（含 inactive；PageResult 包装，不传分页时 rows 为全量——小表口径，管理端文档契约）
     @GetMapping
     @RequireContentAdmin(msg = "无权操作礼品")
-    public BaseResult<List<GiftEntity>> list() {
-        return BaseResult.success(giftService.list());
+    public BaseResult<PageResult<GiftEntity>> page(@RequestParam(required = false) Integer page,
+                                                   @RequestParam(required = false) Integer pageSize) {
+        return BaseResult.success(giftService.page(page, pageSize));
     }
 
     // 新建礼品

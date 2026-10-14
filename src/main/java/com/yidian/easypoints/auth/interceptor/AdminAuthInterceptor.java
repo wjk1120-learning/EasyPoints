@@ -17,8 +17,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-// 管理端鉴权拦截器：Bearer 解析 → typ/aud=admin 断言 → Redis 即时撤销校验（fail-closed）→ 身份注入
+// 管理端鉴权拦截器：Bearer 解析 → typ/aud=admin 断言 → Redis 即时撤销校验（fail-open）→ 身份注入
 // 拦截 /admin/**（排除 login/refresh）；OPTIONS 预检直接放行（不带 token）
+// Redis 故障时降级放行（与员工端同策略）：JWT 验签/有效期仍离线强校验，管理员账号每请求实时查库兜底；
+// 代价是故障窗口内已撤销令牌在自然过期前仍有效——内部系统可用性优先（RedisCallUtil 红线：Redis 故障不得阻断业务）
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -62,14 +64,12 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
             AuthResponseWriter.write(response, 401, "未登录", objectMapper);
             return false;
         }
-        // 一次 MGET 完成黑名单 + 版本号校验；管理端 fail-closed（防已作废令牌在故障窗口恢复管理权限）
+        // 一次 MGET 完成黑名单 + 版本号校验；Redis 故障降级放行（账号实时查库兜底，见类注释）
         RevocationService.RevocationCheck check =
                 revocationService.checkAccess(parsed.jti(), "admin", parsed.subjectId(), parsed.ver());
         if (check.degraded()) {
-            AuthResponseWriter.write(response, 401, "登录状态校验失败，请稍后重试", objectMapper);
-            return false;
-        }
-        if (check.blacklisted() || check.staleVersion()) {
+            log.warn("Redis 不可用，管理端鉴权降级放行（JWT 验签与管理员账号实时校验兜底）");
+        } else if (check.blacklisted() || check.staleVersion()) {
             AuthResponseWriter.write(response, 401, "未登录", objectMapper);
             return false;
         }

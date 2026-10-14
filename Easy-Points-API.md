@@ -438,14 +438,15 @@ GET /admin/reports/point-records?month={month}&employeeId={employeeId}&page={pag
 GET /admin/reports/point-records.xlsx?employeeId={employeeId}&month={month}
 ```
 
-| 查询参数   | 类型   | 必填 | 说明          |
-| ---------- | ------ | ---- | ------------- |
-| employeeId | Long   | 是   | 员工 ID       |
-| month      | String | 是   | 月份（yyyy-MM） |
+| 查询参数   | 类型   | 必填 | 说明                           |
+| ---------- | ------ | ---- | ------------------------------ |
+| employeeId | Long   | 是   | 员工 ID                        |
+| month      | String | 否   | 月份（yyyy-MM）；**缺省=导出该员工全量流水**（v4.3 调整，原必填） |
 
 返回 xlsx 二进制流（文件名由前端拼接）。列：员工、部门、**可用积分变动、累计积分变动**、类型、操作人、时间（yyyy-MM-dd HH:mm:ss）、备注（完整）、来源类型、来源ID、冲正原流水ID。
 
 > 列口径（2026-10-10 前端反馈③定稿）：术语统一「可用积分/累计积分」；部门/来源类型/来源ID/冲正原流水ID 为**保留的扩展列**（管理员排查追溯用），定稿即此口径，不加不减。
+> month 传值时校验格式，非法 400 `参数格式不合法`；辖内裁剪与列表接口一致。
 
 ---
 
@@ -456,10 +457,14 @@ GET /admin/reports/point-records.xlsx?employeeId={employeeId}&month={month}
 **请求**
 
 ```
-GET /admin/mall/gifts
+GET /admin/mall/gifts?page={page}&pageSize={pageSize}
 ```
 
-**响应 `data`：`List<Gift>`（裸数组，小表不设分页）**。**仅内容管理员**（department_admin 403，下同）。
+| 查询参数        | 类型 | 必填 | 默认值 | 说明                                |
+| --------------- | ---- | ---- | ------ | ----------------------------------- |
+| page / pageSize | int  | 否   | **全量** | 不传分页时 rows 返回全量（小表口径） |
+
+**响应 `data`：`PageResult`，`rows` 为 `List<Gift>`**。**仅内容管理员**（department_admin 403，下同）。
 
 **Gift 结构**
 
@@ -1196,6 +1201,7 @@ POST /admin/votes
 | 字段           | 类型         | 必填 | 说明                                                     |
 | -------------- | ------------ | ---- | -------------------------------------------------------- |
 | title          | String       | 是   | 标题（空 400 `投票标题不能为空`）                        |
+| description    | String       | 否   | 补充说明（选填；编辑整体覆盖）                           |
 | options        | List         | 是   | 选项（≥2 条 400 `投票至少需要2个选项`；**纯字符串数组**，选项 ID 服务端生成；兼容 [{content,sort?}] 对象） |
 | startTime      | String       | 是   | 开始时间（yyyy-MM-dd HH:mm；兼容 startAt）               |
 | endTime        | String       | 是   | 截止时间（开始<截止 400 `开始时间不能晚于截止时间`）      |
@@ -1646,8 +1652,10 @@ GET /uploads/**
 
 ---
 
-**文档版本**: v4.2
-**最后更新**: 2026-10-10
+**文档版本**: v4.3
+**最后更新**: 2026-10-13
+
+> v4.3 变更（2026-10-13）：① 3.5 个人积分明细导出（`GET /admin/reports/point-records.xlsx`）的 `month` 参数由必填改为**选填**——缺省导出该员工全量月份流水；`employeeId` 维持必填；month 传值时仍校验 yyyy-MM 格式（非法 400）。② 管理端鉴权 Redis 故障降级策略由 fail-closed 改为 **fail-open**（与员工端一致）：Redis 不可用时管理端接口凭有效 JWT 正常访问（原返回 401「登录状态校验失败」），JWT 验签/有效期与管理员账号实时校验不受影响；代价是故障窗口内已登出/已提版本的令牌在自然过期前仍有效。③ 4.1 礼品列表响应定稿为 `PageResult{total,rows}` 包装（前端联调反馈②轮定稿，正文原「裸数组」表述为笔误并修正），接口补可选 `page/pageSize`（不传时 rows 全量，与员工列表 11.1 同小表口径；原实现返回裸数组，同步改为包装）。④ 9.2/9.3 投票 VotePayload 补录 `description String 否`（补充说明，选填；与 9.1 Vote 行 `description` 输出闭环，后端创建/编辑均已接收存储）。
 
 > v4.2 变更（小程序端契约对齐，R1~R6/R8；R7 AI 升级另行处理）：**R2 任务大厅**——`GET /miniapp/tasks` 增加 `scope=all|mine`，status 改为**个人视角状态**（open/in_progress/pending_review/approved/rejected）并附 `statusText`/`title` 别名，排序改截止临近在前；`claim` 返回任务行（in_progress）；新增小程序契约路由 `POST /miniapp/tasks/{id}/submit`（按任务 ID，`content` 必填非空，返回任务行 pending_review；旧 `/miniapp/task-claims/{id}/submit` 保留兼容）。**R3 投票**——列表附 `mode/submitted/deadline/expired`，员工端行回填 `relatedLabel`；详情附 `mode/submitted/statusText`，`options[].text`/`selectedOptionIds` 输出改名；新增 `POST /miniapp/votes/{id}/ballots` 契约路由（返回提交后详情）。**R4/R5**——申请/申诉行附 `statusText`；申诉行附 `resolution`（=resultRemark）与 `pointRecordId`（point_record 目标=targetId）。**R6 双积分**——home 附 `actualPoints`；排行榜两榜行均附 `availablePoints`/`actualPoints`。**R8 深链**——消息行附 `voteId`（payload 提取）。**口径差异说明（小程序侧适配点）**：响应仍为 `BaseResult{code,msg,data}` 与分页 `{total,rows}`；时间统一 `yyyy-MM-dd HH:mm:ss`（东八区）；冲突类错误统一 400（不引入 409）；申请/申诉待审状态值为 `pending_review`（非 pending）；`GET /miniapp/hall`、`hall/unread-count` 前端已不消费，接口保留。
 

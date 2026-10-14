@@ -1,6 +1,7 @@
 package com.yidian.easypoints.mall.service;
 
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
+import com.yidian.easypoints.common.response.PageResult;
 import com.yidian.easypoints.mall.pojo.dto.GiftSaveDto;
 import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
 import org.springframework.web.multipart.MultipartFile;
@@ -10,8 +11,8 @@ import java.util.List;
 // 礼品管理（@RequireContentAdmin 由控制器注解落实，department_admin 403）
 public interface GiftService {
 
-    // 全量礼品（管理端含 inactive）
-    List<GiftEntity> list();
+    // 管理端礼品分页（含 inactive；page/pageSize 均不传时返回全量——小表口径，与员工列表一致）
+    PageResult<GiftEntity> page(Integer page, Integer pageSize);
 
     // 上架礼品（员工端仅 active；库存 0 由前端置灰）
     List<GiftEntity> listActive();

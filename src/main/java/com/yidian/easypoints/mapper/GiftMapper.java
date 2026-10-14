@@ -37,8 +37,8 @@ public interface GiftMapper {
     // 更新礼品库存（锁行后的绝对值覆盖；仅下单/退分事务内调用）
     int updateStock(@Param("id") Long id, @Param("stock") int stock);
 
-    // 查询全部礼品（管理端全量含 inactive，按 id 升序）
-    List<GiftEntity> selectAll();
+    // 分页查询全部礼品（管理端全量含 inactive；size 为 null 时全量）
+    List<GiftEntity> selectAllPaged(@Param("offset") Integer offset, @Param("size") Integer size);
 
     // 查询上架礼品（员工端仅 status=active）
     List<GiftEntity> selectActive();

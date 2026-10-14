@@ -2,8 +2,10 @@ package com.yidian.easypoints.mall.service.impl;
 
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
+import com.yidian.easypoints.common.response.PageResult;
 import com.yidian.easypoints.common.service.UploadStorage;
 import com.yidian.easypoints.common.util.JsonUtil;
+import com.yidian.easypoints.common.util.PageUtil;
 import com.yidian.easypoints.mall.enums.GiftStatus;
 import com.yidian.easypoints.mall.pojo.dto.GiftSaveDto;
 import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
@@ -33,10 +35,17 @@ public class GiftServiceImpl implements GiftService {
 
     private final OperationLogMapper operationLogMapper;
 
-    // 全量礼品
+    // 管理端礼品分页（page/pageSize 均不传时返回全量——小表口径，管理端文档契约）
     @Override
-    public List<GiftEntity> list() {
-        return giftMapper.selectAll();
+    public PageResult<GiftEntity> page(Integer page, Integer pageSize) {
+        Integer offset = null;
+        Integer size = null;
+        if (page != null || pageSize != null) {
+            PageUtil.PageWindow window = PageUtil.normalize(page, pageSize);
+            offset = window.offset();
+            size = window.pageSize();
+        }
+        return PageResult.of(giftMapper.countAll(), giftMapper.selectAllPaged(offset, size));
     }
 
     // 上架礼品
