@@ -1,0 +1,135 @@
+# ============================================================
+# 易积分系统整链路部署：MySQL + Redis + 应用 + Nginx 反代
+#
+# 用法：
+#   1) cp .env.example .env 并填入真实值（.env 已被 gitignore 拦截，绝不入库）
+#   2) docker compose up -d --build
+#
+# 首次启动 MySQL 容器会按文件名顺序自动执行 src/main/resources/db/ 下的
+# 01-schema.sql、02-seed.sql 完成建库与种子写入（仅数据卷为空时执行一次，
+# 再次 up 不会重复初始化）。种子含初始管理员与演示数据，上线前务必替换并改密。
+# ============================================================
+
+# docker logs 滚动封顶（应用自身日志另由 logback 落盘 /app/logs 卷）
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: easy_points
+      # 应用专用账号：官方镜像仅授权 easy_points 库（应用不使用 root 连接）
+      MYSQL_USER: easypoints
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?请在 .env 中设置 MYSQL_APP_PASSWORD}
+    command:
+      # 字符集与 schema 脚本口径一致；容器保持 UTC（JDBC 已固定 serverTimezone=UTC，勿改）
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 首次初始化建库（见文件头说明）；生产如不需演示种子可移除本挂载后手工导入
+      - ./src/main/resources/db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -hlocalhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    logging: *default-logging
+    # 宿主机调试时再放开（仅绑回环，不对外暴露）：
+    # ports:
+    #   - "127.0.0.1:3306:3306"
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    # appendonly：黑名单/幂等锁等 Redis 状态重启后可恢复（权威数据始终在 MySQL）
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?请在 .env 中设置 REDIS_PASSWORD}
+      - --appendonly
+      - "yes"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a $$REDIS_PASSWORD ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *default-logging
+    # ports:
+    #   - "127.0.0.1:6379:6379"
+
+  app:
+    build: .
+    image: easy-points:1.0.0
+    restart: unless-stopped
+    environment:
+      # SPRING_PROFILES_ACTIVE=prod 已在 Dockerfile 内置（严格鉴权 + JWT 密钥强校验）
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: easy_points
+      MYSQL_USER: easypoints
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?请在 .env 中设置 MYSQL_APP_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?请在 .env 中设置 REDIS_PASSWORD}
+      # 专用 Redis 实例，收拢用 0 号库（application.yaml 默认 5）
+      REDIS_DATABASE: "0"
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 中设置 JWT_SECRET（至少 32 字节）}
+      API_PORT: "3000"
+      UPLOAD_DIR: /app/uploads
+      ENABLE_OUTBOX_WORKER: "true"
+      WECOM_CORP_ID: ${WECOM_CORP_ID:-}
+      WECOM_AGENT_ID: ${WECOM_AGENT_ID:-}
+      WECOM_CORP_SECRET: ${WECOM_CORP_SECRET:-}
+    volumes:
+      - uploads-data:/app/uploads
+      # logback-spring.xml 按 LOG_PATH=/app/logs 落盘（Dockerfile 已固定）
+      - app-logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # /health 内部探测 MySQL 可达性，ok=false 即不健康
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/health | grep -q '\"ok\":true'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    logging: *default-logging
+    # 端口不对宿主机发布，统一走 nginx；联调需直连时放开：
+    # ports:
+    #   - "127.0.0.1:3000:3000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      # TLS 证书就绪后放开 443，并按 nginx/conf.d/easy-points.conf 内注释启用对应 server 块：
+      # - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      # 管理端前端构建产物放入 ./nginx/admin-dist 后放开：
+      # - ./nginx/admin-dist:/usr/share/nginx/html/admin:ro
+      # - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *default-logging
+
+volumes:
+  mysql-data:
+  redis-data:
+  uploads-data:
+  app-logs:

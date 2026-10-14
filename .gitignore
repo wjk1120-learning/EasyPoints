@@ -67,3 +67,9 @@ application-prod.yml
 # ---- 暂不上传：数据库初始化脚本（含种子账号口令 hash）----
 # 需要纳入版本管理时删除本行即可（当前位于 src/main/resources/db/）
 src/main/resources/db/
+
+# ---- 部署编排 ----
+# 样例放行（真实 .env 仍被上方 .env / .env.* 拦截）；TLS 证书绝不入库
+!.env.example
+nginx/certs/
+nginx/admin-dist/

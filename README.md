@@ -61,6 +61,22 @@ mvn clean package
 - dev 调试冒充（仅 dev profile，且未携带 Authorization 时生效）：请求头 `x-admin-id: admin-root|admin-rd|数字`、`x-employee-id: emp-001|emp-002|数字`
 - API 全索引见 [Easy-Points-API.md](./Easy-Points-API.md)
 
+## 部署（docker compose）
+
+```bash
+# 1) 准备环境变量（真实值只进 .env，已被 gitignore 拦截）
+cp .env.example .env && vim .env
+
+# 2) 一键起全链路（MySQL + Redis + 应用 + Nginx；应用镜像本地构建）
+docker compose up -d --build
+```
+
+- **首次启动自动建库**：MySQL 容器按文件名顺序执行 `src/main/resources/db/`（schema + 种子）；仅数据卷为空时执行一次，之后 `up` 不会重复初始化。种子含初始管理员与演示数据，上线前替换并改密。
+- **最小权限**：应用使用专用账号 `easypoints`（仅授权 `easy_points` 库），root 只留给初始化与运维。
+- **对外入口只有 Nginx 80**（TLS 就绪后按 `nginx/conf.d/easy-points.conf` 内注释启用 443）；MySQL/Redis/应用端口均不发布到宿主机。管理端前端构建产物放入 `nginx/admin-dist` 后按注释启用静态托管。
+- **数据持久化**：`mysql-data` / `redis-data` / `uploads-data` / `app-logs` 四个命名卷。
+- 健康检查：`docker compose ps` 看 app 容器状态（探活 `/health`，MySQL 不可达即 unhealthy）。
+
 ## 环境变量与生产配置
 
 敏感配置绝不入库、不进 jar：开发环境零配置（`application.yaml` 内置 localhost 默认值，也可用下表环境变量覆盖）；**生产真实值维护在 `src/main/resources/application-prod.yaml`**——已 gitignore 拦截、且 pom 资源排除使其不打包进 jar。该文件是母本：本地以 prod 运行前复制到项目根、部署时放到 jar 同级目录（Spring Boot 优先读取外部文件并覆盖 classpath 配置）。需填直接值：MySQL/Redis 连接、`easypoints.jwt.secret`（≥32 字节，缺失/过短/默认值启动即失败）、企微三要素；未列出项继承 `application.yaml`。环境变量注入依然可用（占位符保留在 `application.yaml` 中），两种方式二选一。

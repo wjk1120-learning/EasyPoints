@@ -1,0 +1,45 @@
+# Maven 构建产物（构建在镜像内完成，context 不需要）
+target/
+
+# IDE 配置
+.idea/
+*.iml
+.vscode/
+.settings/
+
+# 测试源码（镜像构建 -DskipTests，不需要；CI 单独跑测试）
+src/test/
+
+# 敏感配置（pom 已排除出 jar，也不应进入构建上下文与层缓存）
+src/main/resources/application-prod.yaml
+.env
+.env.*
+
+# 运行时产物与本地上传文件
+uploads/
+logs/
+*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.swp
+
+# Git 与本地文档
+.git/
+.gitignore
+.gitattributes
+docs/
+.zcode/
+README.md
+HELP.md
+Easy-Points-API.md
+
+# 构建脚本自身
+Dockerfile
+.dockerignore
+
+# 部署编排（compose 内引用，构建镜像不需要）
+docker-compose.yml
+.env.example
+nginx/
