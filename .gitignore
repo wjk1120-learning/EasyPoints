@@ -57,6 +57,7 @@ docs/
 # 不带路径前缀 = 任意位置的同名副本一律拦截；local/secret 同理
 .env
 .env.*
+dev-local.env
 application-local.yaml
 application-local.yml
 application-secret.yaml
