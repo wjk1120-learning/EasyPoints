@@ -53,6 +53,9 @@ services:
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
+    # 密码同时注入环境变量供 healthcheck 读取（$$REDIS_PASSWORD）
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me-redis-strong-password}
     # appendonly：黑名单/幂等锁等 Redis 状态重启后可恢复（权威数据始终在 MySQL）
     command:
       - redis-server
