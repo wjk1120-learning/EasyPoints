@@ -26,11 +26,11 @@ services:
     restart: unless-stopped
     environment:
       # root 仅容器内初始化脚本与运维使用
-      MYSQL_ROOT_PASSWORD: change-me-root-strong-password
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-root-strong-password}
       MYSQL_DATABASE: easy_points
       # 应用专用账号：官方镜像仅授权 easy_points 库（应用不使用 root 连接）
       MYSQL_USER: easypoints
-      MYSQL_PASSWORD: change-me-app-strong-password
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:-change-me-app-strong-password}
     command:
       # 字符集与 schema 脚本口径一致；容器保持 UTC（JDBC 已固定 serverTimezone=UTC，勿改）
       - --character-set-server=utf8mb4
@@ -57,7 +57,7 @@ services:
     command:
       - redis-server
       - --requirepass
-      - change-me-redis-strong-password
+      - ${REDIS_PASSWORD:-change-me-redis-strong-password}
       - --appendonly
       - "yes"
     volumes:
@@ -81,21 +81,21 @@ services:
       MYSQL_PORT: "3306"
       MYSQL_DATABASE: easy_points
       MYSQL_USER: easypoints
-      MYSQL_PASSWORD: change-me-app-strong-password
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:-change-me-app-strong-password}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
-      REDIS_PASSWORD: change-me-redis-strong-password
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me-redis-strong-password}
       # 专用 Redis 实例，收拢用 0 号库
       REDIS_DATABASE: "0"
       # HS256 密钥，至少 32 字节；生成示例：openssl rand -base64 48
-      JWT_SECRET: change-me-jwt-secret-at-least-32-bytes!!
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret-at-least-32-bytes!!}
       API_PORT: "3000"
       UPLOAD_DIR: /app/uploads
       ENABLE_OUTBOX_WORKER: "true"
       # 企微免登与消息派发；留空 = mock 链路，上线必填
-      WECOM_CORP_ID: ""
-      WECOM_AGENT_ID: ""
-      WECOM_CORP_SECRET: ""
+      WECOM_CORP_ID: ${WECOM_CORP_ID:-}
+      WECOM_AGENT_ID: ${WECOM_AGENT_ID:-}
+      WECOM_CORP_SECRET: ${WECOM_CORP_SECRET:-}
     volumes:
       - uploads-data:/app/uploads
       # logback-spring.xml 按 LOG_PATH=/app/logs 落盘（Dockerfile 已固定）
@@ -113,9 +113,9 @@ services:
       retries: 5
       start_period: 90s
     logging: *default-logging
-    # 端口不对宿主机发布，统一走 nginx；联调需直连时放开：
-    # ports:
-    #   - "127.0.0.1:3000:3000"
+    # 联调/本地开发直连放开（仅绑回环，不对外暴露；生产统一走 nginx）：
+    ports:
+      - "127.0.0.1:3000:3000"
 
   nginx:
     image: nginx:1.27-alpine
