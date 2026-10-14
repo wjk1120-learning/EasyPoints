@@ -67,9 +67,3 @@ application-prod.yml
 # ---- 暂不上传：数据库初始化脚本（含种子账号口令 hash）----
 # 需要纳入版本管理时删除本行即可（当前位于 src/main/resources/db/）
 src/main/resources/db/
-
-# ---- 不纳入版本管理：单元测试 ----
-src/test/
-
-# ---- 项目无关文件 ----
-HELP.md
