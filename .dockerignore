@@ -41,5 +41,4 @@ Dockerfile
 
 # 部署编排（compose 内引用，构建镜像不需要）
 docker-compose.yml
-.env.example
 nginx/

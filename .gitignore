@@ -69,7 +69,6 @@ application-prod.yml
 src/main/resources/db/
 
 # ---- 部署编排 ----
-# 样例放行（真实 .env 仍被上方 .env / .env.* 拦截）；TLS 证书绝不入库
-!.env.example
+# TLS 证书与前端构建产物绝不入库
 nginx/certs/
 nginx/admin-dist/

@@ -42,7 +42,7 @@ VOLUME ["/app/uploads"]
 # 复制构建产物
 COPY --from=builder --chown=appuser:appuser /app/target/easy-points-1.0.0.jar app.jar
 
-# 本项目服务端口默认 3000（application.yaml: server.port=${API_PORT:3000}）
+# 服务端口由 API_PORT 环境变量注入（application.yaml 不设默认值；compose 显式固定 3000）
 EXPOSE 3000
 
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

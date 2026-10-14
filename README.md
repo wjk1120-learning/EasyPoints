@@ -42,11 +42,12 @@ com.yidian.easypoints
 
 ```bash
 # 1. 建库（MySQL 8.0.16+）：
-#    mysql -u root -p < db/01-schema.sql
-#    mysql -u root -p < db/02-seed.sql        # 种子：管理员 admin / rd_manager，初始密码均为 admin123
+#    mysql -u root -p < src/main/resources/db/01-schema.sql
+#    mysql -u root -p < src/main/resources/db/02-seed.sql   # 种子：管理员 admin / rd_manager，初始密码均为 admin123
 
-# 2. 运行（dev；默认连 localhost MySQL/Redis，可用环境变量覆盖）
-mvn spring-boot:run
+# 2. 运行（dev；默认连 localhost MySQL/Redis，可用环境变量覆盖。
+#    端口不设默认值，须显式注入 API_PORT，否则落到 Spring 默认 8080）
+API_PORT=3000 mvn spring-boot:run
 
 # 3. 测试（纯 JUnit5，不需要数据库）
 mvn test
@@ -64,12 +65,12 @@ mvn clean package
 ## 部署（docker compose）
 
 ```bash
-# 1) 准备环境变量（真实值只进 .env，已被 gitignore 拦截）
-cp .env.example .env && vim .env
-
+# 1) 编辑 docker-compose.yml：替换所有 change-me 占位值（MySQL/Redis/JWT/企微）
 # 2) 一键起全链路（MySQL + Redis + 应用 + Nginx；应用镜像本地构建）
 docker compose up -d --build
 ```
+
+- **凭据口径**：占位值直接维护在 `docker-compose.yml`（无 .env 文件）。该文件是 git 跟踪文件，在部署机上填入真实密码后请勿提交，避免凭据入库。
 
 - **首次启动自动建库**：MySQL 容器按文件名顺序执行 `src/main/resources/db/`（schema + 种子）；仅数据卷为空时执行一次，之后 `up` 不会重复初始化。种子含初始管理员与演示数据，上线前替换并改密。
 - **最小权限**：应用使用专用账号 `easypoints`（仅授权 `easy_points` 库），root 只留给初始化与运维。
@@ -83,7 +84,7 @@ docker compose up -d --build
 
 | 变量 | 用途 | 默认 |
 | --- | --- | --- |
-| API_PORT | 服务端口 | 3000 |
+| API_PORT | 服务端口（无默认值，不设则 Spring 默认 8080） | 8080 |
 | MYSQL_HOST / MYSQL_PORT / MYSQL_USER / MYSQL_PASSWORD / MYSQL_DATABASE | 数据库连接 | localhost:3306 root/(空)/easy_points |
 | REDIS_HOST / REDIS_PORT / REDIS_PASSWORD | 黑名单/版本号、幂等锁、企微 token 缓存 | localhost:6379/空 |
 | JWT_SECRET | HS256 密钥（≥32 字节；prod 为开发默认值即拒绝启动） | 开发默认值 |
