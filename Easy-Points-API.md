@@ -1394,9 +1394,11 @@ POST /admin/wecom/sync-contacts
 
 无请求体。后端主动拉企微通讯录（部门树→成员详情）→ 部门/员工 upsert → **离职/移出可见范围自动置 inactive**（历史流水保留；回归名单自动重新激活）→ 计数报告。Redis 互斥锁防重入；写日志 `wecom.contacts_synced`。
 
+成员拉取起点为**应用可见范围内的顶层部门**（父部门不在可见范围返回名单内的部门）：可见范围=整个公司时即根部门（行为同旧版），仅勾选部分部门时从各顶层部门分别拉取子树后合并；同步范围随企微后台可见范围配置自动跟随。名单拉取结果为 0 人时视为可见范围配置异常，返回 502 并**拒绝执行停用逻辑**。
+
 **响应 `data`：`{ "created": 2, "updated": 13, "disabled": 1, "total": 15 }`**（total=企微名单总人数）
 
-**错误场景**：同步进行中 400 `同步进行中，请稍候`；凭据未配置 503 `企微凭据未配置，无法拉取通讯录`；拉取失败 502 `获取企微 access_token 失败` / `拉取企微部门失败` / `拉取企微成员失败`。
+**错误场景**：同步进行中 400 `同步进行中，请稍候`；凭据未配置 503 `企微凭据未配置，无法拉取通讯录`；拉取失败 502 `获取企微 access_token 失败` / `拉取企微部门失败` / `拉取企微成员失败` / `拉取到 0 名成员，疑似可见范围配置异常，已拒绝同步`。
 
 ---
 
@@ -1408,7 +1410,7 @@ POST /admin/wecom/sync-contacts
 POST /admin/wecom/pull-contacts
 ```
 
-拉取 upsert 但**不自动置 inactive** → `{"departmentsCreated":1,"departmentsUpdated":0,"employeesCreated":2,"employeesUpdated":13}`。
+拉取 upsert 但**不自动置 inactive** → `{"departmentsCreated":1,"departmentsUpdated":0,"employeesCreated":2,"employeesUpdated":13}`。成员拉取起点同 10.8：应用可见范围内的顶层部门。
 
 ---
 

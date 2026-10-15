@@ -23,9 +23,9 @@ public interface WeComClient {
     // 拉取全部部门树（department/list，含根部门 id=1）；失败返回 null
     List<WecomDepartment> listDepartments(String accessToken);
 
-    // 拉取根部门及全部子部门成员（user/list + fetch_child=1）；失败返回 null
+    // 拉取指定部门及其全部子部门成员（user/list + fetch_child=1）；失败返回 null
     // 多部门成员可能重复返回，去重由调用方处理
-    List<WecomUser> listDepartmentUsers(String accessToken);
+    List<WecomUser> listDepartmentUsers(String accessToken, long departmentId);
 
     // 发送应用文本消息；返回是否成功
     boolean sendMessage(String accessToken, String toWecomUserId, String content);

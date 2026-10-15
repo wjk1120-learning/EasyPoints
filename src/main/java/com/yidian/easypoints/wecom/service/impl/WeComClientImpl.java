@@ -100,12 +100,13 @@ public class WeComClientImpl implements WeComClient {
         }
     }
 
-    // 拉取根部门及全部子部门成员（/cgi-bin/user/list + fetch_child=1）
+    // 拉取指定部门及全部子部门成员（/cgi-bin/user/list + fetch_child=1）
     @Override
-    public List<WecomUser> listDepartmentUsers(String accessToken) {
+    public List<WecomUser> listDepartmentUsers(String accessToken, long departmentId) {
         try {
             String body = restClient.get()
-                    .uri(BASE_URL + "/user/list?access_token={token}&department_id=1&fetch_child=1", accessToken)
+                    .uri(BASE_URL + "/user/list?access_token={token}&department_id={deptId}&fetch_child=1",
+                            accessToken, departmentId)
                     .retrieve()
                     .body(String.class);
             Map<String, Object> result = JsonUtil.readMap(body == null ? "{}" : body);

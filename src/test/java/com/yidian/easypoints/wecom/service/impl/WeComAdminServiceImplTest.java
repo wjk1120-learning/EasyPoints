@@ -101,7 +101,7 @@ class WeComAdminServiceImplTest {
         when(weComClient.listDepartments("token")).thenReturn(null);
         BusinessException e = assertThrows(BusinessException.class, () -> service.pullContacts(ADMIN));
         assertEquals(502, e.getHttpStatus());
-        verify(weComClient, never()).listDepartmentUsers(anyString());
+        verify(weComClient, never()).listDepartmentUsers(anyString(), anyLong());
     }
 
     @Test
@@ -112,7 +112,7 @@ class WeComAdminServiceImplTest {
         when(departmentMapper.selectByWecomDepartmentId(anyLong())).thenReturn(null);
         mockDepartmentInsert(100L);
         when(employeeMapper.selectByWecomUserId(anyString())).thenReturn(null);
-        when(weComClient.listDepartmentUsers("token")).thenReturn(List.of(
+        when(weComClient.listDepartmentUsers("token", 1L)).thenReturn(List.of(
                 user("zhangsan", "张三", 10L, 10L),
                 user("lisi", "李四", 1L, 1L, 10L),
                 // 多部门成员重复返回：按 userid 去重
@@ -157,7 +157,7 @@ class WeComAdminServiceImplTest {
         existing.setName("张三");
         existing.setDepartmentId(7L);
         when(employeeMapper.selectByWecomUserId("zhangsan")).thenReturn(existing);
-        when(weComClient.listDepartmentUsers("token")).thenReturn(List.of(
+        when(weComClient.listDepartmentUsers("token", 1L)).thenReturn(List.of(
                 user("zhangsan", "张三三", 10L, 10L)));
 
         ContactPullReportVo report = service.pullContacts(ADMIN);
@@ -179,7 +179,7 @@ class WeComAdminServiceImplTest {
         mockDepartmentInsert(55L);
         when(employeeMapper.selectByWecomUserId(anyString())).thenReturn(null);
         // 主部门 99 不在部门树内，所属部门也映射不到 → 回退根部门
-        when(weComClient.listDepartmentUsers("token")).thenReturn(List.of(
+        when(weComClient.listDepartmentUsers("token", 1L)).thenReturn(List.of(
                 user("wangwu", "王五", 99L, 99L)));
 
         ContactPullReportVo report = service.pullContacts(ADMIN);
@@ -194,7 +194,7 @@ class WeComAdminServiceImplTest {
         when(departmentMapper.selectByWecomDepartmentId(1L)).thenReturn(null);
         mockDepartmentInsert(55L);
         when(employeeMapper.selectByWecomUserId(anyString())).thenReturn(null);
-        when(weComClient.listDepartmentUsers("token")).thenReturn(List.of(
+        when(weComClient.listDepartmentUsers("token", 1L)).thenReturn(List.of(
                 user("wangwu", null, 1L, 1L)));
 
         service.pullContacts(ADMIN);
@@ -207,7 +207,7 @@ class WeComAdminServiceImplTest {
         when(weComClient.listDepartments("token")).thenReturn(List.of(dept(1L, "易点公司", 0L)));
         when(departmentMapper.selectByWecomDepartmentId(1L)).thenReturn(null);
         mockDepartmentInsert(55L);
-        when(weComClient.listDepartmentUsers("token")).thenReturn(null);
+        when(weComClient.listDepartmentUsers("token", 1L)).thenReturn(null);
 
         BusinessException e = assertThrows(BusinessException.class, () -> service.pullContacts(ADMIN));
         assertEquals(502, e.getHttpStatus());
@@ -235,7 +235,7 @@ class WeComAdminServiceImplTest {
         EmployeeEntity wang = employee(67L, "wangwu", "inactive");
         when(employeeMapper.selectByWecomUserId("zhangsan")).thenReturn(zhang);
         when(employeeMapper.selectByWecomUserId("wangwu")).thenReturn(wang);
-        when(weComClient.listDepartmentUsers("token")).thenReturn(List.of(
+        when(weComClient.listDepartmentUsers("token", 1L)).thenReturn(List.of(
                 user("zhangsan", "张三", 1L, 1L),
                 user("wangwu", "王五", 1L, 1L)));
         // 名单外：李四在职（置 inactive）、赵六已 inactive（不动）
@@ -267,5 +267,42 @@ class WeComAdminServiceImplTest {
         entity.setDepartmentId(7L);
         entity.setStatus(status);
         return entity;
+    }
+
+    @Test
+    void pullContacts_pullsFromVisibleTopDepartments_insteadOfHardcodedRoot() {
+        // 可见范围仅含子部门（无根部门）：顶层=23（parentid=0），不应请求写死的根部门 1
+        when(weComClient.listDepartments("token")).thenReturn(List.of(
+                dept(23L, "商务部", 0L),
+                dept(24L, "商务部一组", 23L)));
+        when(departmentMapper.selectByWecomDepartmentId(anyLong())).thenReturn(null);
+        mockDepartmentInsert(300L);
+        when(employeeMapper.selectByWecomUserId(anyString())).thenReturn(null);
+        when(weComClient.listDepartmentUsers("token", 23L)).thenReturn(List.of(
+                user("huang", "黄英洁", 23L, 23L)));
+
+        ContactPullReportVo report = service.pullContacts(ADMIN);
+
+        assertEquals(2L, report.getDepartmentsCreated());
+        assertEquals(1L, report.getEmployeesCreated());
+        verify(weComClient).listDepartmentUsers("token", 23L);
+        verify(weComClient, never()).listDepartmentUsers("token", 1L);
+        // 商务部一组二阶段挂到商务部本地 ID 下
+        verify(departmentMapper).updateContact(eq(300L), eq("商务部一组"), eq(300L));
+    }
+
+    @Test
+    void syncContacts_emptyRoster_rejectedAndDisableSkipped() {
+        when(weComClient.listDepartments("token")).thenReturn(List.of(dept(1L, "易点公司", 0L)));
+        when(departmentMapper.selectByWecomDepartmentId(1L)).thenReturn(null);
+        mockDepartmentInsert(55L);
+        when(weComClient.listDepartmentUsers("token", 1L)).thenReturn(List.of());
+
+        BusinessException e = assertThrows(BusinessException.class, () -> service.syncContacts(ADMIN));
+
+        assertEquals(502, e.getHttpStatus());
+        // 防御生效：名单为空时绝不触碰存量员工状态
+        verify(employeeMapper, never()).updateStatus(anyLong(), anyString());
+        verify(employeeMapper, never()).selectAllContacts();
     }
 }

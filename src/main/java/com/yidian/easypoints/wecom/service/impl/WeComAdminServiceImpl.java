@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -71,6 +72,10 @@ public class WeComAdminServiceImpl implements WeComAdminService {
         }
         try {
             PullOutcome outcome = pullAndUpsert();
+            // total=0 防御：名单为空多为可见范围配置异常，拒绝执行禁用，防止误配置停用全库员工
+            if (outcome.rosterUserIds().isEmpty()) {
+                throw new BusinessException(502, "拉取到 0 名成员，疑似可见范围配置异常，已拒绝同步");
+            }
             long disabled = disableAbsentEmployees(outcome.rosterUserIds());
             OperationLogEntity logRow = new OperationLogEntity();
             logRow.setActorId(String.valueOf(admin.id()));
@@ -123,12 +128,33 @@ public class WeComAdminServiceImpl implements WeComAdminService {
             throw new BusinessException(502, "拉取企微部门失败");
         }
         DepartmentSyncOutcome deptOutcome = upsertDepartments(departments);
-        List<WeComClient.WecomUser> users = weComClient.listDepartmentUsers(accessToken);
-        if (users == null) {
-            throw new BusinessException(502, "拉取企微成员失败");
+        // 成员拉取起点=本次返回部门中的顶层部门（父不在名单内者；根部门 parentid=0 天然入选）
+        // 可见范围=全公司时顶层仅根部门（一次请求）；可见范围=部分部门时逐顶层拉取后合并
+        List<WeComClient.WecomUser> users = new ArrayList<>();
+        for (Long topDeptId : topLevelDepartmentIds(departments)) {
+            List<WeComClient.WecomUser> part = weComClient.listDepartmentUsers(accessToken, topDeptId);
+            if (part == null) {
+                throw new BusinessException(502, "拉取企微成员失败");
+            }
+            users.addAll(part);
         }
         EmployeeSyncOutcome empOutcome = upsertEmployees(users, deptOutcome.idMap());
         return new PullOutcome(deptOutcome, empOutcome, rosterUserIds(users));
+    }
+
+    // 顶层部门 ID 集合：parentId 不在本次部门名单内的部门（含 parentid=0 的根部门）
+    private List<Long> topLevelDepartmentIds(List<WeComClient.WecomDepartment> departments) {
+        Set<Long> ids = new HashSet<>();
+        for (WeComClient.WecomDepartment dept : departments) {
+            ids.add(dept.id());
+        }
+        List<Long> topLevel = new ArrayList<>();
+        for (WeComClient.WecomDepartment dept : departments) {
+            if (!ids.contains(dept.parentId())) {
+                topLevel.add(dept.id());
+            }
+        }
+        return topLevel;
     }
 
     // 不在企微名单内的在职员工（含 wecom_user_id 的同步入库员工）自动置 inactive
