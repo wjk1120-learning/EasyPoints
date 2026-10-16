@@ -1,5 +1,6 @@
 package com.yidian.easypoints.notification.pojo.vo;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 import java.time.Instant;
@@ -19,8 +20,10 @@ public class MessageVo {
     // 派发状态中文（待发送/发送中/已发送/发送失败）
     private String statusText;
 
-    // 是否已读（read_at 非空）
-    private boolean isRead;
+    // 是否已读（read_at 非空；字段名 read 与 Lombok 生成的 isRead()/setRead() 归并为同一属性，
+    // 再由 @JsonProperty 锚定序列化名为契约 10.1 的 isRead——若字段直接叫 isRead，Jackson 3 会把 getter 的 read 与字段拆成两个属性同时输出）
+    @JsonProperty("isRead")
+    private boolean read;
 
     // 已读时间
     private Instant readAt;

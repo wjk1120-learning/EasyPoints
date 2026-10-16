@@ -1,5 +1,6 @@
 package com.yidian.easypoints.notification.util;
 
+import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.notification.pojo.vo.MessageVo;
 import org.junit.jupiter.api.Test;
@@ -93,5 +94,14 @@ class MessageFormatterTest {
         entity.setReadAt(java.time.Instant.now());
         assertTrue(MessageFormatter.format(entity).isRead());
         assertFalse(MessageFormatter.format(message("point_changed", "{}", "mock_sent")).isRead());
+    }
+
+    @Test
+    void format_shouldSerializeIsReadFieldName() {
+        // Jackson 按 Bean 规范剥 boolean isRead 的 is 前缀（输出 read），
+        // @JsonProperty("isRead") 锚定序列化名回契约 10.1；readAt 不能被误判为裸 read
+        String json = JsonUtil.toJson(MessageFormatter.format(message("point_changed", "{}", "mock_sent")));
+        assertTrue(json.contains("\"isRead\":false"), () -> "应输出 isRead 字段: " + json);
+        assertFalse(json.contains("\"read\":"), () -> "不应再输出裸 read 字段: " + json);
     }
 }
