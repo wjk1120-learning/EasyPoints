@@ -24,7 +24,7 @@ public class MiniappMessageController {
 
     private final NotificationService notificationService;
 
-    // 我的消息分页（列表展示含 failed；unreadOnly=1 仅未读且排除 failed）
+    // 我的消息分页（unreadOnly=1 仅未读；failed 对员工可见，同口径计未读/可标已读）
     @GetMapping
     public BaseResult<PageResult<MessageVo>> myList(@CurrentEmployee EmployeeIdentity employee,
                                                     @RequestParam(required = false) String unreadOnly,

@@ -22,7 +22,7 @@ public interface MessageOutboxMapper {
     // 按主键批量查询消息（派发批次读取 payload）
     List<MessageOutboxEntity> selectByIds(@Param("ids") List<Long> ids);
 
-    // 分页查询员工消息（id 倒序；unreadOnly=true 时仅 read_at IS NULL 且 status<>failed）
+    // 分页查询员工消息（id 倒序；unreadOnly=true 时仅 read_at IS NULL）
     List<MessageOutboxEntity> selectByEmployeePage(@Param("employeeId") Long employeeId,
                                                    @Param("unreadOnly") boolean unreadOnly,
                                                    @Param("offset") int offset, @Param("size") int size);
@@ -30,13 +30,13 @@ public interface MessageOutboxMapper {
     // 统计员工消息总数（同上条件）
     long countByEmployee(@Param("employeeId") Long employeeId, @Param("unreadOnly") boolean unreadOnly);
 
-    // 统计员工未读数（read_at IS NULL 且 status<>failed；列表展示含 failed，未读口径排除）
+    // 统计员工未读数（read_at IS NULL；failed 对员工可见即计，未读/已读口径三处统一）
     long countUnread(@Param("employeeId") Long employeeId);
 
     // 标记单条已读（仅本人且未读时生效，返回 0 视为消息不存在）
     int markRead(@Param("id") Long id, @Param("employeeId") Long employeeId, @Param("readAt") Instant readAt);
 
-    // 标记全部已读（返回更新条数）
+    // 标记全部已读（返回更新条数；failed 可见即可读，与单条已读口径一致）
     int markAllRead(@Param("employeeId") Long employeeId, @Param("readAt") Instant readAt);
 
     // 回收超时 processing 行（updated_at < cutoff → pending；worker 每轮先执行）

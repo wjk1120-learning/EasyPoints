@@ -23,12 +23,12 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
-    <!--  分页查询员工消息（id 倒序；列表展示含 failed，unreadOnly 时排除 failed 且未读）  -->
+    <!--  分页查询员工消息（id 倒序；unreadOnly 时仅未读。failed 对员工可见，同口径计未读/可标已读）  -->
     <select id="selectByEmployeePage" resultType="com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity">
         select id, employee_id, type, payload, status, retry_count, read_at, created_at, updated_at
         from message_outbox
         where employee_id = #{employeeId}
-        <if test="unreadOnly">and read_at is null and status != 'failed'</if>
+        <if test="unreadOnly">and read_at is null</if>
         order by id desc
         limit #{offset}, #{size}
     </select>
@@ -38,14 +38,14 @@
         select count(*)
         from message_outbox
         where employee_id = #{employeeId}
-        <if test="unreadOnly">and read_at is null and status != 'failed'</if>
+        <if test="unreadOnly">and read_at is null</if>
     </select>
 
-    <!--  统计员工未读数（read_at IS NULL 且 status<>failed）  -->
+    <!--  统计员工未读数（read_at IS NULL；failed 可见即计，与列表未读口径一致）  -->
     <select id="countUnread" resultType="long">
         select count(*)
         from message_outbox
-        where employee_id = #{employeeId} and read_at is null and status != 'failed'
+        where employee_id = #{employeeId} and read_at is null
     </select>
 
     <!--  标记单条已读（仅本人且未读时生效，返回 0 视为消息不存在）  -->
@@ -55,11 +55,11 @@
         where id = #{id} and employee_id = #{employeeId} and read_at is null
     </update>
 
-    <!--  标记全部已读（返回更新条数；failed 不计入未读口径）  -->
+    <!--  标记全部已读（返回更新条数；failed 可见即可读，与单条已读/未读口径一致）  -->
     <update id="markAllRead">
         update message_outbox
         set read_at = #{readAt}
-        where employee_id = #{employeeId} and read_at is null and status != 'failed'
+        where employee_id = #{employeeId} and read_at is null
     </update>
 
     <!--  回收超时 processing 行（updated_at < cutoff → pending；worker 每轮先执行）  -->
