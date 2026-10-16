@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // 消息格式化单测（后端设计 7.9 六类消息的标题/摘要派生规则）
@@ -103,5 +104,35 @@ class MessageFormatterTest {
         String json = JsonUtil.toJson(MessageFormatter.format(message("point_changed", "{}", "mock_sent")));
         assertTrue(json.contains("\"isRead\":false"), () -> "应输出 isRead 字段: " + json);
         assertFalse(json.contains("\"read\":"), () -> "不应再输出裸 read 字段: " + json);
+    }
+
+    @Test
+    void format_shouldPromoteDeepLinkBusinessIds() {
+        // 反馈清单 #3：payload 业务 ID 提升为顶层深链字段（消息详情直达申诉表单），无条件提取、互不冲突
+        MessageVo point = MessageFormatter.format(message("point_changed",
+                "{\"pointRecordId\":101,\"pointsDelta\":5}", "mock_sent"));
+        assertEquals(101L, point.getPointRecordId());
+        assertNull(point.getOrderId());
+        assertNull(point.getClaimId());
+        assertNull(point.getApplicationId());
+        assertNull(point.getVoteId());
+
+        MessageVo order = MessageFormatter.format(message("order_status",
+                "{\"orderId\":7,\"status\":\"approved\"}", "mock_sent"));
+        assertEquals(7L, order.getOrderId());
+        assertNull(order.getPointRecordId());
+
+        MessageVo task = MessageFormatter.format(message("task_review",
+                "{\"claimId\":3,\"taskName\":\"内训分享\",\"status\":\"approved\"}", "mock_sent"));
+        assertEquals(3L, task.getClaimId());
+
+        MessageVo application = MessageFormatter.format(message("application_review",
+                "{\"applicationId\":4,\"points\":30,\"status\":\"rejected\"}", "mock_sent"));
+        assertEquals(4L, application.getApplicationId());
+
+        // 非数值与缺省 payload → null，不阻断展示
+        assertNull(MessageFormatter.format(message("point_changed", "{\"pointRecordId\":\"x\"}", "mock_sent")).getPointRecordId());
+        assertNull(MessageFormatter.format(message("point_changed", "{}", "mock_sent")).getPointRecordId());
+        assertNull(MessageFormatter.format(message("vote_invitation", "{\"voteId\":11}", "pending")).getPointRecordId());
     }
 }

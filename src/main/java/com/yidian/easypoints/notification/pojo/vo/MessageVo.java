@@ -37,6 +37,15 @@ public class MessageVo {
     // 关联投票 ID（深链字段：payload 含 voteId 时带出——如 vote_invitation，前端点击直达投票详情；其余为 null）
     private Long voteId;
 
+    // 深链业务 ID（与 voteId 同规则：payload 含对应数值时带出，前端消息详情直达申诉表单/对应页面；缺省 null）
+    private Long pointRecordId;
+
+    private Long orderId;
+
+    private Long claimId;
+
+    private Long applicationId;
+
     private Instant createdAt;
 
     private Instant updatedAt;
