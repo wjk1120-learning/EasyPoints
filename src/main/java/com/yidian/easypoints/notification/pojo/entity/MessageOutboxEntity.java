@@ -28,6 +28,9 @@ public class MessageOutboxEntity {
     // 最近一次派发失败原因（errcode+errmsg+人话提示；派发成功/人工重试时清空）
     private String failReason;
 
+    // 瞬时类失败的下次重试时间（指数退避；null=立即可派发）
+    private Instant nextRetryAt;
+
     // 员工端已读时间（通知中心）
     private Instant readAt;
 

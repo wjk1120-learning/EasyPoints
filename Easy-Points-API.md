@@ -1373,7 +1373,7 @@ GET /admin/outbox?status={status}&type={type}&employeeId={employeeId}&page=...  
 GET /admin/outbox/meta
 ```
 
-meta：`{"types":[{type,count}...],"config":{processingTimeoutSec,maxRetries,batchSize}}`。
+meta：`{"types":[{type,count}...],"config":{processingTimeoutSec,transientMaxRetries,backoffMinutes,throttleMs,batchSize}}`（瞬时类失败按 backoffMinutes 指数退避 1min→2h，确定性类如 81013 一次即停；消息对象含 nextRetryAt 下次重试时间）。
 
 消息对象含 `failReason`（最近一次派发失败原因：`errcode=<code> <errmsg>（<人话提示>）`；派发成功或人工重试后清空）。状态枚举：`pending/processing/sent/failed`。
 

@@ -3,15 +3,20 @@ package com.yidian.easypoints.wecom.service;
 import com.yidian.easypoints.common.service.WeComMessageChannel.SendResult;
 
 import java.util.Map;
+import java.util.Set;
 
-// 企微常见 errcode 人话提示（详表见 docs/wecom-push-reliability-plan.md 附录 A）
-// 工具类禁止实例化；未命中的 errcode 不追加提示
+// 企微常见 errcode 人话提示与失败分类（详表见 docs/wecom-push-reliability-plan.md 附录 A）
+// 工具类禁止实例化；未命中的 errcode 不追加提示、按瞬时类处理（保守多试）
 public final class WeComErrcodeHints {
 
     private WeComErrcodeHints() {}
 
     // errmsg 截断上限（fail_reason 列宽 255，留足提示与 errcode 空间）
     private static final int ERRMSG_MAX_LEN = 150;
+
+    // 确定性失败集合：重试无意义，1 次即停等人工（不在集合内=瞬时类，含 -1 本地异常/40014 token/45009 限流/未知码）
+    private static final Set<Integer> DETERMINATE = Set.of(
+            40001, 40013, 40056, 60011, 60111, 81013);
 
     private static final Map<Integer, String> HINTS = Map.of(
             40001, "secret 不正确（或与 corpid/应用不匹配）",
@@ -23,6 +28,11 @@ public final class WeComErrcodeHints {
             60111, "userid 不存在",
             81013, "目标用户不在应用可见范围内",
             45009, "接口调用超过频率限制");
+
+    // 是否瞬时类失败（退避重试有意义）；errcode=-1 为本地异常（网络/5xx），一律瞬时
+    public static boolean isTransient(int errcode) {
+        return !DETERMINATE.contains(errcode);
+    }
 
     // 组装 fail_reason 文案：errcode=<code> <errmsg>（<人话提示>）
     public static String describe(SendResult result) {

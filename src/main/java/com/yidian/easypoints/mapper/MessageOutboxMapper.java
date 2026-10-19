@@ -42,23 +42,27 @@ public interface MessageOutboxMapper {
     // 回收超时 processing 行（updated_at < cutoff → pending；worker 每轮先执行）
     int updateRecoverTimeouts(@Param("cutoff") Instant cutoff);
 
-    // 认领待派发行（FOR UPDATE SKIP LOCKED：pending 且 retry_count 未达上限，按 id 升序限量；须在事务内调用）
-    List<Long> selectClaimableIds(@Param("maxRetries") int maxRetries, @Param("limit") int limit);
+    // 认领待派发行（FOR UPDATE SKIP LOCKED：pending 且未达尝试上限且退避时间已到，按 id 升序限量；须在事务内调用）
+    List<Long> selectClaimableIds(@Param("maxAttempts") int maxAttempts, @Param("now") Instant now,
+                                  @Param("limit") int limit);
 
     // 批量置为 processing（认领标记）
     int updateStatusProcessing(@Param("ids") List<Long> ids);
 
-    // 派发成功（置 sent，清空失败原因）
+    // 限流中止本轮：未派发的 processing 行回 pending（next_retry_at 不动，下一轮立即可再认领）
+    int updateStatusPendingBack(@Param("ids") List<Long> ids);
+
+    // 派发成功（置 sent，清空失败原因与退避时间）
     int updateDispatchSuccess(@Param("id") Long id);
 
-    // 派发失败（retry_count+1 并落失败原因；达到上限置 failed——status 判定使用递增前的旧值，字段顺序不可调换）
-    int updateDispatchFailure(@Param("id") Long id, @Param("maxRetries") int maxRetries,
-                              @Param("failReason") String failReason);
+    // 派发失败（回写由 Java 层按 errcode 分类决定：nextStatus=pending 退避再试 / failed 等人工）
+    int updateDispatchFailure(@Param("id") Long id, @Param("nextStatus") String nextStatus,
+                              @Param("nextRetryAt") Instant nextRetryAt, @Param("failReason") String failReason);
 
-    // 人工重试单条（→ pending；重置 retry_count 与 fail_reason，否则达上限的消息永远不会再被认领）
+    // 人工重试单条（→ pending；重置计数、失败原因与退避时间，否则退避期/达上限的消息不会再被认领）
     int updateRetryOne(@Param("id") Long id);
 
-    // 批量重试 failed（可选 type/employeeId 过滤；deptIds 辖内裁剪；同步重置计数与失败原因；返回更新条数）
+    // 批量重试 failed（可选 type/employeeId 过滤；deptIds 辖内裁剪；同步重置计数、失败原因与退避时间；返回更新条数）
     int updateRetryFailed(@Param("type") String type, @Param("employeeId") Long employeeId,
                           @Param("deptIds") List<Long> deptIds);
 
