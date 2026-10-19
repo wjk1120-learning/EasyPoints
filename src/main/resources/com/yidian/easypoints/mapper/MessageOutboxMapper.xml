@@ -180,4 +180,11 @@
         group by type
     </select>
 
+    <!--  按状态计数（meta 接口：failed=待处理失败数，重试成功后自然消失）  -->
+    <select id="countByStatus" resultType="long">
+        select count(*)
+        from message_outbox
+        where status = #{status}
+    </select>
+
 </mapper>

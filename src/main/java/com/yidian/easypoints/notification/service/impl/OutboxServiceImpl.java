@@ -139,7 +139,8 @@ public class OutboxServiceImpl implements OutboxService {
         config.put("backoffMinutes", props.getBackoffMinutes());
         config.put("throttleMs", props.getThrottleMs());
         config.put("batchSize", props.getBatchSize());
-        return Map.of("types", messageOutboxMapper.selectTypeCounts(), "config", config);
+        return Map.of("types", messageOutboxMapper.selectTypeCounts(), "config", config,
+                "failed", messageOutboxMapper.countByStatus("failed"));
     }
 
     // 人工重试单条（仅辖内员工的消息）

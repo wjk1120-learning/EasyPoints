@@ -74,4 +74,7 @@ public interface MessageOutboxMapper {
 
     // 按类型聚合计数（meta 接口；GROUP BY 在 SQL 完成）
     List<OutboxTypeCountVo> selectTypeCounts();
+
+    // 按状态计数（meta 接口：待处理失败数）
+    long countByStatus(@Param("status") String status);
 }
