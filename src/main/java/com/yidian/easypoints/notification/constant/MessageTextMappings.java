@@ -12,7 +12,7 @@ public final class MessageTextMappings {
     public static final Map<String, String> OUTBOX_STATUS = Map.of(
             "pending", "待发送",
             "processing", "发送中",
-            "mock_sent", "已发送",
+            "sent", "已发送",
             "failed", "发送失败");
 
     // 订单状态中文

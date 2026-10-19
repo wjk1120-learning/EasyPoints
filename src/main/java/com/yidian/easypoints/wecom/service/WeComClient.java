@@ -1,5 +1,7 @@
 package com.yidian.easypoints.wecom.service;
 
+import com.yidian.easypoints.common.service.WeComMessageChannel;
+
 import java.util.List;
 
 // 企微开放接口客户端：access_token 获取、免登 code 换 userid、通讯录拉取、应用消息发送
@@ -27,6 +29,6 @@ public interface WeComClient {
     // 多部门成员可能重复返回，去重由调用方处理
     List<WecomUser> listDepartmentUsers(String accessToken, long departmentId);
 
-    // 发送应用文本消息；返回是否成功
-    boolean sendMessage(String accessToken, String toWecomUserId, String content);
+    // 发送应用文本消息；返回结果含企微 errcode/errmsg（errcode=-1 表示本地异常）
+    WeComMessageChannel.SendResult sendMessage(String accessToken, String toWecomUserId, String content);
 }

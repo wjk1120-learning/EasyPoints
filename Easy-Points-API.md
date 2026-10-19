@@ -1351,7 +1351,7 @@ GET /miniapp/messages?unreadOnly={unreadOnly}&page={page}&pageSize={pageSize}
 | ---------- | ------- | -------------------------- |
 | id         | Long    | 消息 ID                    |
 | type       | String  | 消息类型（见附录）         |
-| status     | String  | pending/processing/mock_sent/failed |
+| status     | String  | pending/processing/sent/failed |
 | statusText | String  | 待发送/发送中/已发送/发送失败 |
 | isRead     | boolean | 是否已读                   |
 | readAt     | String  | 已读时间                   |
@@ -1375,12 +1375,16 @@ GET /admin/outbox/meta
 
 meta：`{"types":[{type,count}...],"config":{processingTimeoutSec,maxRetries,batchSize}}`。
 
+消息对象含 `failReason`（最近一次派发失败原因：`errcode=<code> <errmsg>（<人话提示>）`；派发成功或人工重试后清空）。状态枚举：`pending/processing/sent/failed`。
+
 ### 10.6 / 10.7 人工重试
 
 ```
 POST /admin/outbox/{id}/retry          单条（辖内）→ 更新后的消息对象
 POST /admin/outbox/retry-failed        批量 → {"count":N}
 ```
+
+> 重试即重新开始一轮投递：`retry_count` 归零、`failReason` 清空（否则达到重试上限的消息置回 pending 后仍不会被 worker 认领）。
 
 ---
 

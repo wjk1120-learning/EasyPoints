@@ -14,7 +14,7 @@ public class MessageVo {
     // 消息类型（point_changed/order_status/appeal_result/task_review/application_review/vote_invitation）
     private String type;
 
-    // 派发状态（pending/processing/mock_sent/failed）
+    // 派发状态（pending/processing/sent/failed）
     private String status;
 
     // 派发状态中文（待发送/发送中/已发送/发送失败）

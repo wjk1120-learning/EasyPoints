@@ -1,0 +1,39 @@
+package com.yidian.easypoints.wecom.service;
+
+import com.yidian.easypoints.common.service.WeComMessageChannel.SendResult;
+
+import java.util.Map;
+
+// 企微常见 errcode 人话提示（详表见 docs/wecom-push-reliability-plan.md 附录 A）
+// 工具类禁止实例化；未命中的 errcode 不追加提示
+public final class WeComErrcodeHints {
+
+    private WeComErrcodeHints() {}
+
+    // errmsg 截断上限（fail_reason 列宽 255，留足提示与 errcode 空间）
+    private static final int ERRMSG_MAX_LEN = 150;
+
+    private static final Map<Integer, String> HINTS = Map.of(
+            40001, "secret 不正确（或与 corpid/应用不匹配）",
+            40013, "corpid 无效",
+            40014, "access_token 无效或过期",
+            40056, "无该应用发送权限",
+            60011, "无接口权限，或 agentid 与 secret 不属于同一自建应用",
+            60020, "服务器出口 IP 不在应用可信 IP 白名单",
+            60111, "userid 不存在",
+            81013, "目标用户不在应用可见范围内",
+            45009, "接口调用超过频率限制");
+
+    // 组装 fail_reason 文案：errcode=<code> <errmsg>（<人话提示>）
+    public static String describe(SendResult result) {
+        if (result == null || result.ok()) {
+            return "";
+        }
+        String errmsg = result.errmsg() == null ? "" : result.errmsg();
+        if (errmsg.length() > ERRMSG_MAX_LEN) {
+            errmsg = errmsg.substring(0, ERRMSG_MAX_LEN) + "…";
+        }
+        String hint = HINTS.get(result.errcode());
+        return "errcode=" + result.errcode() + " " + errmsg + (hint == null ? "" : "（" + hint + "）");
+    }
+}

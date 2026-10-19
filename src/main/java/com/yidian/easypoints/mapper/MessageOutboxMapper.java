@@ -48,16 +48,17 @@ public interface MessageOutboxMapper {
     // 批量置为 processing（认领标记）
     int updateStatusProcessing(@Param("ids") List<Long> ids);
 
-    // 派发成功（置 mock_sent；真实企微接入后语义不变）
+    // 派发成功（置 sent，清空失败原因）
     int updateDispatchSuccess(@Param("id") Long id);
 
-    // 派发失败（retry_count+1；达到上限置 failed——status 判定使用递增前的旧值，字段顺序不可调换）
-    int updateDispatchFailure(@Param("id") Long id, @Param("maxRetries") int maxRetries);
+    // 派发失败（retry_count+1 并落失败原因；达到上限置 failed——status 判定使用递增前的旧值，字段顺序不可调换）
+    int updateDispatchFailure(@Param("id") Long id, @Param("maxRetries") int maxRetries,
+                              @Param("failReason") String failReason);
 
-    // 人工重试单条（failed → pending）
+    // 人工重试单条（→ pending；重置 retry_count 与 fail_reason，否则达上限的消息永远不会再被认领）
     int updateRetryOne(@Param("id") Long id);
 
-    // 批量重试 failed（可选 type/employeeId 过滤；deptIds 辖内裁剪；返回更新条数）
+    // 批量重试 failed（可选 type/employeeId 过滤；deptIds 辖内裁剪；同步重置计数与失败原因；返回更新条数）
     int updateRetryFailed(@Param("type") String type, @Param("employeeId") Long employeeId,
                           @Param("deptIds") List<Long> deptIds);
 

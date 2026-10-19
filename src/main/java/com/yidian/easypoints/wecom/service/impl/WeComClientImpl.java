@@ -1,5 +1,6 @@
 package com.yidian.easypoints.wecom.service.impl;
 
+import com.yidian.easypoints.common.service.WeComMessageChannel;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.wecom.config.WeComProperties;
 import com.yidian.easypoints.wecom.service.WeComClient;
@@ -139,9 +140,9 @@ public class WeComClientImpl implements WeComClient {
         }
     }
 
-    // 发送应用文本消息（msgtype=text）
+    // 发送应用文本消息（msgtype=text）；返回企微 errcode/errmsg 供死信归因
     @Override
-    public boolean sendMessage(String accessToken, String toWecomUserId, String content) {
+    public WeComMessageChannel.SendResult sendMessage(String accessToken, String toWecomUserId, String content) {
         try {
             String body = restClient.post()
                     .uri(BASE_URL + "/message/send?access_token={token}", accessToken)
@@ -155,13 +156,15 @@ public class WeComClientImpl implements WeComClient {
             Map<String, Object> result = JsonUtil.readMap(body == null ? "{}" : body);
             Object errcode = result.get("errcode");
             boolean ok = errcode instanceof Number number && number.intValue() == 0;
+            int code = errcode instanceof Number number ? number.intValue() : -1;
             if (!ok) {
-                log.warn("企微消息发送失败: errcode={}, errmsg={}", errcode, result.get("errmsg"));
+                log.warn("企微消息发送失败: errcode={}, errmsg={}", code, result.get("errmsg"));
+                return WeComMessageChannel.SendResult.fail(code, String.valueOf(result.get("errmsg")));
             }
-            return ok;
+            return WeComMessageChannel.SendResult.success();
         } catch (Exception e) {
             log.warn("企微消息发送异常: {}", e.getMessage());
-            return false;
+            return WeComMessageChannel.SendResult.fail(-1, e.getMessage());
         }
     }
 }

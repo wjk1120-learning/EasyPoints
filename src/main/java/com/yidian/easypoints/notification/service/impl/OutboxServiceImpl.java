@@ -16,6 +16,7 @@ import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.notification.service.OutboxService;
 import com.yidian.easypoints.common.response.PageResult;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
+import com.yidian.easypoints.wecom.service.WeComErrcodeHints;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -59,17 +60,19 @@ public class OutboxServiceImpl implements OutboxService {
         }
         messageOutboxMapper.updateStatusProcessing(ids);
         List<MessageOutboxEntity> batch = messageOutboxMapper.selectByIds(ids);
-        // 3. 逐条派发（当前 mock_sent，真实接入替换 WeComMessageChannel 实现即可）
+        // 3. 逐条派发（结果含 errcode/errmsg，失败原因落库供死信归因）
         List<MessageOutboxEntity> sent = new ArrayList<>();
         List<FailedItem> failed = new ArrayList<>();
         for (MessageOutboxEntity message : batch) {
-            boolean ok = weComMessageChannel.send(message.getEmployeeId(), message.getType(), message.getPayload());
-            if (ok) {
+            WeComMessageChannel.SendResult result =
+                    weComMessageChannel.send(message.getEmployeeId(), message.getType(), message.getPayload());
+            if (result.ok()) {
                 messageOutboxMapper.updateDispatchSuccess(message.getId());
                 sent.add(message);
             } else {
-                messageOutboxMapper.updateDispatchFailure(message.getId(), props.getMaxRetries());
-                failed.add(new FailedItem(message.getId(), "wecom dispatch failed"));
+                String reason = WeComErrcodeHints.describe(result);
+                messageOutboxMapper.updateDispatchFailure(message.getId(), props.getMaxRetries(), reason);
+                failed.add(new FailedItem(message.getId(), reason));
             }
         }
         return new DispatchReport(sent, failed);
