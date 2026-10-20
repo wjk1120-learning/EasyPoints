@@ -45,7 +45,7 @@ public class AdminReportController {
         reportExportService.exportPointRecords(admin, month, employeeId, response);
     }
 
-    // 全员积分汇总导出（文档契约：无参数；列 姓名/可用积分/累计积分）
+    // 全员积分汇总导出（文档契约：无参数；列 姓名/实际积分/累计积分）
     @GetMapping("/points-summary.xlsx")
     public void exportPointsSummary(@CurrentAdmin AdminIdentity admin, HttpServletResponse response) {
         reportExportService.exportPointsSummary(admin, response);

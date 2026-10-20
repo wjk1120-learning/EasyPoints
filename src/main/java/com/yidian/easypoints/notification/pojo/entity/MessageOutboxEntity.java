@@ -13,7 +13,7 @@ public class MessageOutboxEntity {
     // 员工 ID（通知接收人）
     private Long employeeId;
 
-    // 消息类型（point_changed/order_status/appeal_result/task_review/application_review/vote_invitation）
+    // 消息类型（point_changed/order_status/appeal_result/task_review/application_review/vote_invitation/rule_update）
     private String type;
 
     // 消息体 JSON 字符串（各类型字段见数据库设计 4.14）

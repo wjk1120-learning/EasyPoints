@@ -31,6 +31,7 @@ public final class MessageFormatter {
         vo.setOrderId(numericId(payload, "orderId"));
         vo.setClaimId(numericId(payload, "claimId"));
         vo.setApplicationId(numericId(payload, "applicationId"));
+        vo.setRuleId(numericId(payload, "ruleId"));
         fillTitleAndSummary(vo, entity);
         return vo;
     }
@@ -85,6 +86,15 @@ public final class MessageFormatter {
                 vo.setSummary("有新的投票待你参与：" + text(payload, "title")
                         + "（截止 " + text(payload, "endAt") + "）");
             }
+            case "rule_update" -> {
+                vo.setTitle("规则更新通知");
+                // Map.of 派生的映射不接受 null key 查询：action 缺省先归一空串再查映射
+                String action = text(payload, "action");
+                String actionText = MessageTextMappings.RULE_ACTION.getOrDefault(action == null ? "" : action, "更新");
+                vo.setSummary("规则：" + text(payload, "title")
+                        + "（第 " + text(payload, "version") + " 版）已" + actionText
+                        + "，请查看最新内容");
+            }
             default -> {
                 // 未知类型：标题退化为类型码，摘要退化为原文
                 vo.setTitle(entity.getType());
@@ -93,7 +103,7 @@ public final class MessageFormatter {
         }
     }
 
-    // 积分变动摘要：±N 分，实时余额 X，实际余额 Y，备注：r（无余额时"余额待更新"，无备注省略备注段）
+    // 积分变动摘要：±N 分，实际余额 X，累计余额 Y，备注：r（无余额时"余额待更新"，无备注省略备注段）
     private static String pointChangedSummary(Map<String, Object> payload) {
         int delta = (int) number(payload, "pointsDelta");
         String signed = delta > 0 ? "+" + delta : String.valueOf(delta);
@@ -104,10 +114,10 @@ public final class MessageFormatter {
             sb.append("，余额待更新");
         } else {
             if (balance != null) {
-                sb.append("，实时余额 ").append(balance);
+                sb.append("，实际余额 ").append(balance);
             }
             if (cumulative != null) {
-                sb.append("，实际余额 ").append(cumulative);
+                sb.append("，累计余额 ").append(cumulative);
             }
         }
         String remark = text(payload, "remark");

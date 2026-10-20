@@ -21,7 +21,7 @@ public class LeaderboardEntryVo {
     // 对应维度积分
     private Integer points;
 
-    // 可用积分（小程序契约字段，=pointsBalance）
+    // 实际积分（小程序契约字段 availablePoints，=pointsBalance）
     private Integer availablePoints;
 
     // 累计积分（小程序契约字段 actualPoints，=cumulativePoints）

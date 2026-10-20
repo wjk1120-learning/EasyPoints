@@ -18,7 +18,7 @@ public class LeaderboardRowVo {
     // 对应维度积分（实时榜=points_balance / 实际榜=cumulative_points）
     private Integer points;
 
-    // 可用积分（双积分字段，随行带出）
+    // 实际积分（双积分字段，随行带出）
     private Integer pointsBalance;
 
     // 累计积分（双积分字段，随行带出）

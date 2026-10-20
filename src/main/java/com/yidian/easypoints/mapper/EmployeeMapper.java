@@ -43,6 +43,9 @@ public interface EmployeeMapper {
     // 查询全部员工联系条目（通讯录同步差异计算用）
     List<EmployeeEntity> selectAllContacts();
 
+    // 在职员工 ID 列表（规则更新通知的接收人范围）
+    List<Long> selectActiveIds();
+
     // 分页查询员工（keyword 姓名模糊/部门/状态筛选 + 辖内裁剪，创建倒序；行带 departmentName）
     List<EmployeeVo> selectPage(EmployeePageQuery query);
 

@@ -38,7 +38,7 @@ class MessageFormatterTest {
                 "{\"pointRecordId\":1,\"pointsDelta\":5,\"balance\":800,\"cumulativeBalance\":1000,\"remark\":\"季度奖励\"}",
                 "sent"));
         assertEquals("积分变动通知", vo.getTitle());
-        assertEquals("+5 分，实时余额 800，实际余额 1000，备注：季度奖励", vo.getSummary());
+        assertEquals("+5 分，实际余额 800，累计余额 1000，备注：季度奖励", vo.getSummary());
     }
 
     @Test
@@ -49,7 +49,7 @@ class MessageFormatterTest {
         assertEquals("-3 分，余额待更新", noBalance.getSummary());
         MessageVo noRemark = MessageFormatter.format(message("point_changed",
                 "{\"pointsDelta\":2,\"balance\":10,\"cumulativeBalance\":20}", "pending"));
-        assertEquals("+2 分，实时余额 10，实际余额 20", noRemark.getSummary());
+        assertEquals("+2 分，实际余额 10，累计余额 20", noRemark.getSummary());
     }
 
     @Test
@@ -134,5 +134,28 @@ class MessageFormatterTest {
         assertNull(MessageFormatter.format(message("point_changed", "{\"pointRecordId\":\"x\"}", "sent")).getPointRecordId());
         assertNull(MessageFormatter.format(message("point_changed", "{}", "sent")).getPointRecordId());
         assertNull(MessageFormatter.format(message("vote_invitation", "{\"voteId\":11}", "pending")).getPointRecordId());
+    }
+
+    @Test
+    void format_ruleUpdateTitleAndSummary() {
+        // rule_update：标题固定，摘要=规则名+版本+动作（发布/更新）；ruleId 提升为深链字段
+        MessageVo published = MessageFormatter.format(message("rule_update",
+                "{\"ruleId\":5,\"title\":\"积分管理制度\",\"version\":3,\"action\":\"published\"}", "pending"));
+        assertEquals("规则更新通知", published.getTitle());
+        assertEquals("规则：积分管理制度（第 3 版）已发布，请查看最新内容", published.getSummary());
+        assertEquals(5L, published.getRuleId());
+
+        MessageVo updated = MessageFormatter.format(message("rule_update",
+                "{\"ruleId\":5,\"title\":\"积分管理制度\",\"version\":4,\"action\":\"updated\"}", "pending"));
+        assertEquals("规则：积分管理制度（第 4 版）已更新，请查看最新内容", updated.getSummary());
+    }
+
+    @Test
+    void format_ruleUpdateDefaultsAndNullRuleId() {
+        // action 非法回退"更新"；无 ruleId 深链为 null
+        MessageVo fallback = MessageFormatter.format(message("rule_update",
+                "{\"title\":\"积分管理制度\",\"version\":2,\"action\":\"unknown\"}", "pending"));
+        assertEquals("规则：积分管理制度（第 2 版）已更新，请查看最新内容", fallback.getSummary());
+        assertNull(MessageFormatter.format(message("rule_update", "{}", "pending")).getRuleId());
     }
 }

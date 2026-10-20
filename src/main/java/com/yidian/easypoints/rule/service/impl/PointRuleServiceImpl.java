@@ -4,9 +4,12 @@ import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.mapper.AdminMapper;
+import com.yidian.easypoints.mapper.EmployeeMapper;
+import com.yidian.easypoints.mapper.MessageOutboxMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
 import com.yidian.easypoints.mapper.PointRuleMapper;
 import com.yidian.easypoints.auth.pojo.entity.AdminEntity;
+import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.rule.enums.RuleStatus;
 import com.yidian.easypoints.rule.pojo.dto.RuleSaveDto;
 import com.yidian.easypoints.rule.pojo.entity.PointRuleEntity;
@@ -37,6 +40,10 @@ public class PointRuleServiceImpl implements PointRuleService {
     private final AdminMapper adminMapper;
 
     private final OperationLogMapper operationLogMapper;
+
+    private final MessageOutboxMapper messageOutboxMapper;
+
+    private final EmployeeMapper employeeMapper;
 
     // 全部规则
     @Override
@@ -77,6 +84,11 @@ public class PointRuleServiceImpl implements PointRuleService {
         rule.setUpdatedBy(admin.id());
         pointRuleMapper.update(rule);
         log(admin, Map.of("ruleId", id, "title", rule.getTitle(), "version", rule.getVersion()));
+        // 已发布规则内容变化（含编辑时直接置为发布）才通知：草稿编辑对员工不可见
+        String effectiveStatus = dto.getStatus() == null ? rule.getStatus() : dto.getStatus();
+        if (contentChanged && RuleStatus.PUBLISHED.getCode().equals(effectiveStatus)) {
+            notifyRuleChange(rule, "updated");
+        }
         return pointRuleMapper.selectById(id);
     }
 
@@ -87,7 +99,9 @@ public class PointRuleServiceImpl implements PointRuleService {
         requireRule(id);
         pointRuleMapper.updateStatus(id, RuleStatus.PUBLISHED.getCode());
         log(admin, Map.of("ruleId", id, "status", RuleStatus.PUBLISHED.getCode()));
-        return pointRuleMapper.selectById(id);
+        PointRuleEntity rule = pointRuleMapper.selectById(id);
+        notifyRuleChange(rule, "published");
+        return rule;
     }
 
     // 员工端已发布规则（精简行）
@@ -140,13 +154,18 @@ public class PointRuleServiceImpl implements PointRuleService {
             rule.setStatus(RuleStatus.PUBLISHED.getCode());
             rule.setUpdatedBy(admin.id());
             pointRuleMapper.insert(rule);
+            notifyRuleChange(rule, "published");
         } else {
-            if (!content.equals(rule.getContent())) {
+            boolean contentChanged = !content.equals(rule.getContent());
+            if (contentChanged) {
                 rule.setVersion(rule.getVersion() + 1);
             }
             rule.setContent(content);
             rule.setUpdatedBy(admin.id());
             pointRuleMapper.update(rule);
+            if (contentChanged) {
+                notifyRuleChange(rule, "updated");
+            }
         }
         OperationLogEntity log = new OperationLogEntity();
         log.setActorId(String.valueOf(admin.id()));
@@ -194,5 +213,22 @@ public class PointRuleServiceImpl implements PointRuleService {
         log.setAction("rules.updated");
         log.setPayload(JsonUtil.toJson(payload));
         operationLogMapper.insert(log);
+    }
+
+    // 规则对员工可见的变化 → 全体在职员工入队 rule_update（复用 outbox 派发链路：通知中心 + 企微应用消息）
+    private void notifyRuleChange(PointRuleEntity rule, String action) {
+        for (Long employeeId : employeeMapper.selectActiveIds()) {
+            MessageOutboxEntity outbox = new MessageOutboxEntity();
+            outbox.setEmployeeId(employeeId);
+            outbox.setType("rule_update");
+            outbox.setPayload(JsonUtil.toJson(Map.of(
+                    "ruleId", rule.getId(),
+                    "title", rule.getTitle(),
+                    "version", rule.getVersion(),
+                    "action", action)));
+            outbox.setStatus("pending");
+            outbox.setRetryCount(0);
+            messageOutboxMapper.insert(outbox);
+        }
     }
 }
