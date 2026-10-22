@@ -6,6 +6,7 @@ import { API_BASE } from "../utils/request";
 import {
   adjustGiftStock,
   createGift,
+  deleteGift,
   mallGifts,
   mallGiftsPaged,
   publishGift,
@@ -175,6 +176,28 @@ async function unpublish(row: Gift) {
   }
 }
 
+/** 删除礼品（零订单物理删除；已有兑换订单后端 400「仅可下架」） */
+async function remove(row: Gift) {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除礼品「${row.name}」？删除后不可恢复（已有兑换记录的礼品无法删除）。`,
+      "删除礼品",
+      { type: "warning", confirmButtonText: "确认删除", cancelButtonText: "取消" }
+    );
+  } catch {
+    return;
+  }
+  try {
+    await deleteGift(row.id);
+    ElMessage.success("礼品已删除");
+    // 删掉当前页最后一条时回退一页，避免停在空页
+    if (rows.value.length === 1 && page.value > 1) page.value -= 1;
+    await load();
+  } catch (error) {
+    ElMessage.error(apiErrorMsg(error, "删除失败"));
+  }
+}
+
 type UploadHookError = Parameters<UploadRequestOptions["onError"]>[0];
 
 function toUploadError(message: string): UploadHookError {
@@ -282,7 +305,7 @@ onMounted(load);
             <el-tag v-else type="info">无</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="礼品" min-width="220" />
+        <el-table-column prop="name" label="礼品" min-width="200" />
         <el-table-column prop="pointsCost" label="所需积分" width="120" />
         <el-table-column prop="stock" label="库存" width="100" />
         <el-table-column label="创建时间" width="180">
@@ -296,13 +319,14 @@ onMounted(load);
             <el-tag :type="row.status === 'active' ? 'success' : 'warning'">{{ formatStatus(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="400" fixed="right">
+        <el-table-column label="操作" width="460" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.status !== 'active'" size="small" type="success" @click="publish(row)">上架</el-button>
-            <el-button v-else size="small" type="warning" @click="unpublish(row)">下架</el-button>
             <el-button size="small" @click="openEdit(row)">编辑</el-button>
             <el-button size="small" @click="adjustStock(row)">调库存</el-button>
+            <el-button v-if="row.status !== 'active'" size="small" type="success" @click="publish(row)">上架</el-button>
+            <el-button v-else size="small" type="warning" @click="unpublish(row)">下架</el-button>
             <el-button size="small" @click="openRecords(row)">兑换记录</el-button>
+            <el-button size="small" type="danger" plain @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

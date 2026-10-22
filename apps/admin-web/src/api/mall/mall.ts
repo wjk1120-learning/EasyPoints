@@ -10,6 +10,7 @@ export const MallApi = {
   Publish: (id: number | string) => `/admin/mall/gifts/${id}/publish`,
   Unpublish: (id: number | string) => `/admin/mall/gifts/${id}/unpublish`,
   Cover: (id: number | string) => `/admin/mall/gifts/${id}/cover`,
+  Delete: (id: number | string) => `/admin/mall/gifts/${id}/delete`,
 } as const
 
 /** 全量礼品列表（4.1：恒 PageResult 包装；下架礼品后台可见可管理，用户端隐藏） */
@@ -50,4 +51,9 @@ export function unpublishGift(id: number | string): Promise<Gift> {
 /** 上传礼品封面（先保存礼品拿到 id；上限 5MB） */
 export function uploadGiftCover(id: number | string, file: File): Promise<Gift> {
   return upload<Gift>(MallApi.Cover(id), file)
+}
+
+/** 删除礼品（零订单物理删除；已有兑换订单 400「仅可下架」），响应为被删礼品快照 */
+export function deleteGift(id: number | string): Promise<Gift> {
+  return post<Gift>(MallApi.Delete(id))
 }

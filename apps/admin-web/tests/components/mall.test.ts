@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { ElMessageBox } from "element-plus";
 import ElementPlus from "element-plus";
 import Mall from "../../src/views/Mall.vue";
-import { adjustGiftStock, mallGifts, mallGiftsPaged, updateGift } from "../../src/api/mall/mall";
+import { adjustGiftStock, deleteGift, mallGifts, mallGiftsPaged, updateGift } from "../../src/api/mall/mall";
 import type { Gift } from "../../src/api/mall/types";
 import { GIFTS_FIXTURE } from "../fixtures/mall";
 
@@ -23,6 +23,7 @@ vi.mock("../../src/api/mall/mall", async (importOriginal) => {
     adjustGiftStock: vi.fn(),
     publishGift: vi.fn(),
     unpublishGift: vi.fn(),
+    deleteGift: vi.fn(),
   };
 });
 
@@ -30,6 +31,7 @@ const mockedGifts = vi.mocked(mallGifts);
 const mockedGiftsPaged = vi.mocked(mallGiftsPaged);
 const mockedUpdate = vi.mocked(updateGift);
 const mockedAdjust = vi.mocked(adjustGiftStock);
+const mockedDelete = vi.mocked(deleteGift);
 
 function fixtureGifts(): Gift[] {
   return GIFTS_FIXTURE.map((g) => ({ ...g }));
@@ -85,6 +87,41 @@ describe("礼品商城页（库存分离）", () => {
     await flushPromises();
 
     expect(mockedGiftsPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 5 });
+  });
+
+  it("删除：确认后调删除接口；当前页仅剩一条时回退一页再加载", async () => {
+    mockedGiftsPaged
+      .mockResolvedValueOnce(pagedGifts(6)) // 首屏 page=1
+      .mockResolvedValueOnce({ data: [fixtureGifts()[0]], meta: { total: 6, page: 2, pageSize: 5 } }) // 翻到 page=2，仅 1 条
+      .mockResolvedValue(pagedGifts(5)); // 删除后回退 page=1
+    mountPage();
+    await flushPromises();
+
+    const page2 = [...document.querySelectorAll(".el-pagination .el-pager li")].find(
+      (li) => li.textContent === "2",
+    ) as HTMLElement;
+    page2.click();
+    await flushPromises();
+    expect(mockedGiftsPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 5 });
+
+    vi.spyOn(ElMessageBox, "confirm").mockResolvedValue({} as never);
+    mockedDelete.mockResolvedValue(fixtureGifts()[0]);
+    findRowButton("京东购物卡", "删除")!.click();
+    await flushPromises();
+
+    expect(mockedDelete).toHaveBeenCalledWith(1);
+    expect(mockedGiftsPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 5 }); // 回退一页，不停空页
+  });
+
+  it("删除取消（confirm reject）：不发起请求", async () => {
+    mountPage();
+    await flushPromises();
+
+    vi.spyOn(ElMessageBox, "confirm").mockRejectedValue("cancel");
+    findRowButton("京东购物卡", "删除")!.click();
+    await flushPromises();
+
+    expect(mockedDelete).not.toHaveBeenCalled();
   });
 
   it("编辑弹窗：库存输入禁用（改动库存只能走调库存），保存 payload 携带库存原值", async () => {

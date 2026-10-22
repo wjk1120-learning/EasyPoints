@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { adjustGiftStock, createGift, mallGifts, mallGiftsPaged, publishGift, updateGift } from "../../src/api/mall/mall";
+import { adjustGiftStock, createGift, deleteGift, mallGifts, mallGiftsPaged, publishGift, updateGift } from "../../src/api/mall/mall";
 import { httpCalls, resetHttp, setResponse } from "../helpers/http";
 import { GIFTS_FIXTURE, GIFT_STOCK_ADJUSTED } from "../fixtures/mall";
 import { baseResult } from "../fixtures/rule";
@@ -109,5 +109,22 @@ describe("契约：上架（文档 4.5）", () => {
     await publishGift(1);
     expect(httpCalls[0].method).toBe("post");
     expect(httpCalls[0].url).toBe("/admin/mall/gifts/1/publish");
+  });
+});
+
+describe("契约：删除礼品（文档 4.5，v4.6）", () => {
+  it("POST /admin/mall/gifts/{id}/delete：响应为被删礼品快照", async () => {
+    setResponse(baseResult(GIFTS_FIXTURE[0]));
+
+    const deleted = await deleteGift(1);
+
+    expect(httpCalls[0].method).toBe("post");
+    expect(httpCalls[0].url).toBe("/admin/mall/gifts/1/delete");
+    expect(deleted.id).toBe(1);
+  });
+
+  it("有兑换订单：HTTP 400 + msg 透传（文档 4.5 错误场景）", async () => {
+    setResponse({ code: 0, msg: "该礼品已有兑换记录，仅可下架，不能删除", data: null }, 400);
+    await expect(deleteGift(1)).rejects.toThrow("该礼品已有兑换记录，仅可下架，不能删除");
   });
 });
