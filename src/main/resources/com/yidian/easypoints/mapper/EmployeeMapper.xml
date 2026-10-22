@@ -128,13 +128,14 @@
         order by e.cumulative_points desc, e.id asc
     </select>
 
-    <!--  按辖内部门统计员工数（dashboard；null=全局）  -->
+    <!--  按辖内部门统计在岗员工数（dashboard employeeCount；仅 active；null=全局）  -->
     <select id="countByScope" resultType="long">
         select count(*)
         from employees
         <where>
+            status = 'active'
             <if test="deptIds != null">
-                department_id in
+                and department_id in
                 <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">#{deptId}</foreach>
             </if>
         </where>

@@ -58,7 +58,7 @@ public interface EmployeeMapper {
     // 实际积分榜（过滤 inactive，cumulative_points 降序；points=实际积分）
     List<LeaderboardRowVo> selectLeaderboardByCumulative();
 
-    // 按辖内部门统计员工数（dashboard employeeCount；deptIds=null 全局）
+    // 按辖内部门统计在岗员工数（dashboard employeeCount；仅 active；deptIds=null 全局）
     long countByScope(@Param("deptIds") List<Long> deptIds);
 
     // 查询员工导出行（xlsx；同列表筛选 keyword/部门/状态 + 辖内裁剪，创建倒序，不分页；行带部门名）
