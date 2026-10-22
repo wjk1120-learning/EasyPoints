@@ -39,11 +39,30 @@ public final class WeComErrcodeHints {
         if (result == null || result.ok()) {
             return "";
         }
-        String errmsg = result.errmsg() == null ? "" : result.errmsg();
-        if (errmsg.length() > ERRMSG_MAX_LEN) {
-            errmsg = errmsg.substring(0, ERRMSG_MAX_LEN) + "…";
+        return describe(result.errcode(), result.errmsg());
+    }
+
+    // 同上（通讯录/凭据链路复用）：先清洗 errmsg 噪音再截断，未命中提示表只报原始 errcode/errmsg
+    public static String describe(int errcode, String errmsg) {
+        String msg = cleanErrmsg(errmsg);
+        if (msg.length() > ERRMSG_MAX_LEN) {
+            msg = msg.substring(0, ERRMSG_MAX_LEN) + "…";
         }
-        String hint = HINTS.get(result.errcode());
-        return "errcode=" + result.errcode() + " " + errmsg + (hint == null ? "" : "（" + hint + "）");
+        String hint = HINTS.get(errcode);
+        return "errcode=" + errcode + " " + msg + (hint == null ? "" : "（" + hint + "）");
+    }
+
+    // 清洗企微 errmsg 噪音尾缀（hint 追踪串与 more info 链接），只留主句；主句尾逗号一并去掉
+    private static String cleanErrmsg(String errmsg) {
+        String msg = errmsg == null ? "" : errmsg;
+        int cut = msg.indexOf(" hint: ");
+        if (cut >= 0) {
+            msg = msg.substring(0, cut);
+        }
+        cut = msg.indexOf(" more info at ");
+        if (cut >= 0) {
+            msg = msg.substring(0, cut);
+        }
+        return msg.endsWith(",") ? msg.substring(0, msg.length() - 1) : msg;
     }
 }
