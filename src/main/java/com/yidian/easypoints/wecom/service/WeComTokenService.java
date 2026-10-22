@@ -6,4 +6,7 @@ public interface WeComTokenService {
 
     // 取可用 access_token（缓存优先）；未配置/获取失败返回 null（调用方按 mock 降级）
     String accessToken();
+
+    // 作废缓存的 token（下次取用重新 gettoken）；可信IP等配置变更致旧 token 被企微作废时调用
+    void invalidate();
 }

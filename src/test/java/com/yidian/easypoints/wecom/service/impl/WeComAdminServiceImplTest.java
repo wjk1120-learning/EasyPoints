@@ -13,6 +13,7 @@ import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import com.yidian.easypoints.wecom.config.WeComProperties;
 import com.yidian.easypoints.wecom.pojo.vo.ContactPullReportVo;
 import com.yidian.easypoints.wecom.pojo.vo.ContactSyncReportVo;
+import com.yidian.easypoints.wecom.service.WeComApiException;
 import com.yidian.easypoints.wecom.service.WeComClient;
 import com.yidian.easypoints.wecom.service.WeComTokenService;
 import org.junit.jupiter.api.BeforeEach;
@@ -304,5 +305,53 @@ class WeComAdminServiceImplTest {
         // 防御生效：名单为空时绝不触碰存量员工状态
         verify(employeeMapper, never()).updateStatus(anyLong(), anyString());
         verify(employeeMapper, never()).selectAllContacts();
+    }
+
+    @Test
+    void pullContacts_tokenInvalidError_invalidatesCacheAndRetriesWithFreshToken() {
+        // 可信IP等配置变更致旧 token 被企微作废（60020）：作废缓存 → 重取新 token → 重试成功
+        when(weComTokenService.accessToken()).thenReturn("stale-token", "fresh-token");
+        when(weComClient.listDepartments("stale-token"))
+                .thenThrow(new WeComApiException(60020, "拉取企微部门失败：errcode=60020 x"));
+        when(weComClient.listDepartments("fresh-token"))
+                .thenReturn(List.of(dept(1L, "易点公司", 0L)));
+        when(weComClient.listDepartmentUsers("fresh-token", 1L))
+                .thenReturn(List.of(user("a", "甲", 1L, 1L)));
+        mockDepartmentInsert(10L);
+        when(employeeMapper.selectByWecomUserId("a")).thenReturn(null);
+
+        ContactPullReportVo report = service.pullContacts(ADMIN);
+
+        verify(weComTokenService).invalidate();
+        // 重试用的是新 token，而非作废的旧缓存
+        verify(weComClient).listDepartmentUsers("fresh-token", 1L);
+        assertEquals(1L, report.getEmployeesCreated());
+    }
+
+    @Test
+    void pullContacts_nonTokenError_failFastWithoutRetry() {
+        // 非 token 失效类错误（如 81013 可见范围）：不重试、不作废缓存，原样抛出
+        when(weComClient.listDepartments("token"))
+                .thenThrow(new WeComApiException(81013, "拉取企微部门失败：errcode=81013 x"));
+
+        BusinessException e = assertThrows(BusinessException.class, () -> service.pullContacts(ADMIN));
+
+        assertEquals(502, e.getHttpStatus());
+        verify(weComTokenService, never()).invalidate();
+        verify(weComClient, never()).listDepartmentUsers(anyString(), anyLong());
+    }
+
+    @Test
+    void pullContacts_tokenInvalidTwice_retryOnlyOnceThenFail() {
+        // 重试后仍失效：只重试一次即停，避免死循环
+        when(weComTokenService.accessToken()).thenReturn("stale", "still-stale");
+        when(weComClient.listDepartments(anyString()))
+                .thenThrow(new WeComApiException(40014, "拉取企微部门失败：errcode=40014 x"))
+                .thenThrow(new WeComApiException(40014, "拉取企微部门失败：errcode=40014 x"));
+
+        BusinessException e = assertThrows(BusinessException.class, () -> service.pullContacts(ADMIN));
+
+        assertEquals(502, e.getHttpStatus());
+        verify(weComTokenService).invalidate();
     }
 }

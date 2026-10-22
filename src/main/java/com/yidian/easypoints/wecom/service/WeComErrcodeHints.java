@@ -18,6 +18,14 @@ public final class WeComErrcodeHints {
     private static final Set<Integer> DETERMINATE = Set.of(
             40001, 40013, 40056, 60011, 60111, 81013);
 
+    // token 失效类 errcode：作废缓存重取重试可自愈（40014 无效/42001 过期/60020 可信IP等配置变更致旧 token 作废）
+    private static final Set<Integer> TOKEN_INVALID = Set.of(40014, 42001, 60020);
+
+    // 是否 token 失效类失败（调用方应清 token 缓存重取后重试一次）
+    public static boolean isTokenInvalid(int errcode) {
+        return TOKEN_INVALID.contains(errcode);
+    }
+
     private static final Map<Integer, String> HINTS = Map.of(
             40001, "secret 不正确（或与 corpid/应用不匹配）",
             40013, "corpid 无效",

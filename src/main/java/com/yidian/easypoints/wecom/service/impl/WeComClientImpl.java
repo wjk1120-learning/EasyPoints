@@ -4,6 +4,7 @@ import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.service.WeComMessageChannel;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.wecom.config.WeComProperties;
+import com.yidian.easypoints.wecom.service.WeComApiException;
 import com.yidian.easypoints.wecom.service.WeComClient;
 import com.yidian.easypoints.wecom.service.WeComErrcodeHints;
 import lombok.RequiredArgsConstructor;
@@ -159,10 +160,10 @@ public class WeComClientImpl implements WeComClient {
     }
 
     // 企微返回非 0 errcode 时组装 502 业务异常：errcode/errmsg + 人话提示（详见 WeComErrcodeHints），不再静默吞错
-    private BusinessException apiError(String action, Map<String, Object> result) {
+    private WeComApiException apiError(String action, Map<String, Object> result) {
         int errcode = result.get("errcode") instanceof Number number ? number.intValue() : -1;
         String errmsg = result.get("errmsg") == null ? "" : String.valueOf(result.get("errmsg"));
-        return new BusinessException(502, action + "：" + WeComErrcodeHints.describe(errcode, errmsg));
+        return new WeComApiException(errcode, action + "：" + WeComErrcodeHints.describe(errcode, errmsg));
     }
 
     // 发送应用文本消息（msgtype=text）；返回企微 errcode/errmsg 供死信归因
