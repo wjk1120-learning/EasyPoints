@@ -12,6 +12,7 @@ import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
 import com.yidian.easypoints.mall.service.GiftService;
 import com.yidian.easypoints.mapper.GiftMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
+import com.yidian.easypoints.mapper.OrderMapper;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,8 @@ public class GiftServiceImpl implements GiftService {
     private static final String MSG_NAME_EXISTS = "礼品名称已存在（含已下架礼品）";
 
     private final GiftMapper giftMapper;
+
+    private final OrderMapper orderMapper;
 
     private final UploadStorage uploadStorage;
 
@@ -139,6 +142,23 @@ public class GiftServiceImpl implements GiftService {
         giftMapper.updateCoverUrl(id, url);
         log("gift.cover_uploaded", admin, Map.of("giftId", id, "coverImageUrl", url));
         return giftMapper.selectById(id);
+    }
+
+    // 删除礼品（零订单物理删除清库；已有兑换订单拒绝——订单历史需可追溯，仅可下架。
+    // 锁行查询与下单同锁礼品行：删除事务提交后并发下单读到不到礼品自然失败，无删除瞬间下单竞态）
+    @Override
+    @Transactional
+    public GiftEntity delete(long id, AdminIdentity admin) {
+        GiftEntity gift = giftMapper.selectByIdForUpdate(id);
+        if (gift == null) {
+            throw BusinessException.notFound("礼品不存在");
+        }
+        if (orderMapper.countByGiftId(id) > 0) {
+            throw BusinessException.badRequest("该礼品已有历史兑换记录，仅可下架，不能删除");
+        }
+        giftMapper.deleteById(id);
+        log("gift.deleted", admin, Map.of("giftId", id, "name", gift.getName()));
+        return gift;
     }
 
     // 参数校验（附录：礼品参数不合法；stock 可空，非空时必须非负）

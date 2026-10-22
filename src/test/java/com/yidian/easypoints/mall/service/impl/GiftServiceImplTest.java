@@ -8,6 +8,7 @@ import com.yidian.easypoints.mall.pojo.dto.GiftSaveDto;
 import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
 import com.yidian.easypoints.mapper.GiftMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
+import com.yidian.easypoints.mapper.OrderMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -20,16 +21,18 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// 礼品编辑/库存调整单测：编辑不覆盖库存（防与并发兑换丢失更新）、库存走相对增减且防负
+// 礼品编辑/库存调整/删除单测：编辑不覆盖库存（防与并发兑换丢失更新）、库存走相对增减且防负、删除零订单才放行
 class GiftServiceImplTest {
 
     private final GiftMapper giftMapper = mock(GiftMapper.class);
+
+    private final OrderMapper orderMapper = mock(OrderMapper.class);
 
     private final UploadStorage uploadStorage = mock(UploadStorage.class);
 
     private final OperationLogMapper operationLogMapper = mock(OperationLogMapper.class);
 
-    private final GiftServiceImpl service = new GiftServiceImpl(giftMapper, uploadStorage, operationLogMapper);
+    private final GiftServiceImpl service = new GiftServiceImpl(giftMapper, orderMapper, uploadStorage, operationLogMapper);
 
     private static final AdminIdentity ADMIN = new AdminIdentity(9L, "管理员", "super_admin", null);
 
@@ -152,5 +155,38 @@ class GiftServiceImplTest {
         assertEquals(120L, result.getTotal());
         assertEquals(1, result.getRows().size());
         verify(giftMapper).selectAllPaged(50, 50);
+    }
+
+    @Test
+    void delete_physicalDeletes_whenZeroOrders() {
+        when(giftMapper.selectByIdForUpdate(5L)).thenReturn(gift(5L, 10));
+        when(orderMapper.countByGiftId(5L)).thenReturn(0L);
+
+        GiftEntity result = service.delete(5L, ADMIN);
+
+        verify(giftMapper).deleteById(5L);
+        assertEquals(5L, result.getId());
+    }
+
+    @Test
+    void delete_rejects_whenHasAnyOrder() {
+        when(giftMapper.selectByIdForUpdate(5L)).thenReturn(gift(5L, 10));
+        when(orderMapper.countByGiftId(5L)).thenReturn(2L);
+
+        BusinessException e = assertThrows(BusinessException.class, () -> service.delete(5L, ADMIN));
+
+        assertEquals(400, e.getHttpStatus());
+        assertEquals("该礼品已有兑换记录，仅可下架，不能删除", e.getMessage());
+        verify(giftMapper, never()).deleteById(any());
+    }
+
+    @Test
+    void delete_notFound() {
+        when(giftMapper.selectByIdForUpdate(99L)).thenReturn(null);
+
+        BusinessException e = assertThrows(BusinessException.class, () -> service.delete(99L, ADMIN));
+
+        assertEquals(404, e.getHttpStatus());
+        verify(giftMapper, never()).deleteById(any());
     }
 }

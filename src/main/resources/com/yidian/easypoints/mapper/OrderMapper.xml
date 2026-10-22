@@ -94,6 +94,13 @@
           and status != 'rejected'
     </select>
 
+    <!--  统计某礼品的全部订单数（含所有状态；礼品删除前的引用检查——有订单历史即不可删）  -->
+    <select id="countByGiftId" resultType="long">
+        select count(*)
+        from orders
+        where gift_id = #{giftId}
+    </select>
+
     <!--  统计待审核订单数（审核中心待办；deptIds 辖内裁剪）  -->
     <select id="countPendingReview" resultType="long">
         select count(*)
