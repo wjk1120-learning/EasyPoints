@@ -18,6 +18,11 @@ export async function mallGifts(): Promise<Gift[]> {
   return res.data
 }
 
+/** 分页礼品列表（4.1：page/pageSize 透传，返回 Paged 含 meta.total 供分页条） */
+export function mallGiftsPaged(params: { page?: number; pageSize?: number } = {}): Promise<Paged<Gift>> {
+  return get<Paged<Gift>>(MallApi.Gifts, { ...params })
+}
+
 export function createGift(payload: GiftPayload): Promise<Gift> {
   return post<Gift>(MallApi.Gifts, payload)
 }

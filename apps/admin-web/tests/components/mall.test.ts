@@ -3,12 +3,12 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { ElMessageBox } from "element-plus";
 import ElementPlus from "element-plus";
 import Mall from "../../src/views/Mall.vue";
-import { adjustGiftStock, mallGifts, updateGift } from "../../src/api/mall/mall";
+import { adjustGiftStock, mallGifts, mallGiftsPaged, updateGift } from "../../src/api/mall/mall";
 import type { Gift } from "../../src/api/mall/types";
 import { GIFTS_FIXTURE } from "../fixtures/mall";
 
 /**
- * L3 组件测试：礼品商城页（库存分离改造）。
+ * L3 组件测试：礼品商城页（库存分离改造 + 列表分页）。
  * 弹窗可能 teleport 到 body，DOM 断言统一走 document 查询。
  */
 
@@ -17,6 +17,7 @@ vi.mock("../../src/api/mall/mall", async (importOriginal) => {
   return {
     ...actual,
     mallGifts: vi.fn(),
+    mallGiftsPaged: vi.fn(),
     createGift: vi.fn(),
     updateGift: vi.fn(),
     adjustGiftStock: vi.fn(),
@@ -26,11 +27,16 @@ vi.mock("../../src/api/mall/mall", async (importOriginal) => {
 });
 
 const mockedGifts = vi.mocked(mallGifts);
+const mockedGiftsPaged = vi.mocked(mallGiftsPaged);
 const mockedUpdate = vi.mocked(updateGift);
 const mockedAdjust = vi.mocked(adjustGiftStock);
 
 function fixtureGifts(): Gift[] {
   return GIFTS_FIXTURE.map((g) => ({ ...g }));
+}
+
+function pagedGifts(total: number) {
+  return { data: fixtureGifts(), meta: { total, page: 1, pageSize: 5 } };
 }
 
 function mountPage() {
@@ -46,6 +52,7 @@ function findRowButton(rowText: string, buttonText: string): HTMLElement | null 
 beforeEach(() => {
   vi.clearAllMocks();
   mockedGifts.mockResolvedValue(fixtureGifts());
+  mockedGiftsPaged.mockResolvedValue(pagedGifts(GIFTS_FIXTURE.length));
 });
 
 afterEach(() => {
@@ -53,15 +60,31 @@ afterEach(() => {
 });
 
 describe("礼品商城页（库存分离）", () => {
-  it("挂载即加载礼品列表（含下架礼品），库存列渲染", async () => {
+  it("挂载即加载礼品列表（含下架礼品），库存列渲染，默认每页 5 条", async () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    expect(mockedGifts).toHaveBeenCalledTimes(1);
+    expect(mockedGiftsPaged).toHaveBeenCalledTimes(1);
+    expect(mockedGiftsPaged).toHaveBeenCalledWith({ page: 1, pageSize: 5 });
     const text = wrapper.find(".el-table").text();
     expect(text).toContain("京东购物卡 100 元");
     expect(text).toContain("保温杯（下架品）");
     expect(text).toContain("20");
+  });
+
+  it("分页：total 超过页容量时渲染页码，切换页码按对应页参数重新加载", async () => {
+    mockedGiftsPaged.mockResolvedValue(pagedGifts(7)); // 2 页
+    mountPage();
+    await flushPromises();
+
+    const page2 = [...document.querySelectorAll(".el-pagination .el-pager li")].find(
+      (li) => li.textContent === "2",
+    ) as HTMLElement;
+    expect(page2).toBeTruthy();
+    page2.click();
+    await flushPromises();
+
+    expect(mockedGiftsPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 5 });
   });
 
   it("编辑弹窗：库存输入禁用（改动库存只能走调库存），保存 payload 携带库存原值", async () => {

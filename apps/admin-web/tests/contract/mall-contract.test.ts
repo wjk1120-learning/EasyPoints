@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { adjustGiftStock, createGift, mallGifts, publishGift, updateGift } from "../../src/api/mall/mall";
+import { adjustGiftStock, createGift, mallGifts, mallGiftsPaged, publishGift, updateGift } from "../../src/api/mall/mall";
 import { httpCalls, resetHttp, setResponse } from "../helpers/http";
 import { GIFTS_FIXTURE, GIFT_STOCK_ADJUSTED } from "../fixtures/mall";
 import { baseResult } from "../fixtures/rule";
@@ -22,6 +22,19 @@ describe("契约：礼品列表（文档 4.1）", () => {
     expect(list).toHaveLength(2);
     expect(list[0]).toMatchObject({ id: 1, name: "京东购物卡 100 元", pointsCost: 1000, stock: 20, limitPerUser: 2 });
     expect(list.some((g) => g.status === "inactive")).toBe(true);
+  });
+
+  it("GET /admin/mall/gifts?page=&pageSize=：分页参数透传，返回 Paged（含 meta.total）", async () => {
+    setResponse(baseResult({ total: 7, rows: [...GIFTS_FIXTURE] }));
+
+    const res = await mallGiftsPaged({ page: 2, pageSize: 5 });
+
+    expect(httpCalls[0].method).toBe("get");
+    expect(httpCalls[0].url).toBe("/admin/mall/gifts");
+    expect(httpCalls[0].params).toEqual({ page: 2, pageSize: 5 });
+
+    expect(res.data).toHaveLength(2);
+    expect(res.meta).toEqual({ total: 7, page: 2, pageSize: 5 });
   });
 
 });

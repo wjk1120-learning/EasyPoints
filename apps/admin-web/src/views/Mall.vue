@@ -7,6 +7,7 @@ import {
   adjustGiftStock,
   createGift,
   mallGifts,
+  mallGiftsPaged,
   publishGift,
   unpublishGift,
   updateGift,
@@ -21,6 +22,9 @@ import { apiErrorMsg } from "../utils/error";
 
 const rows = ref<Gift[]>([]);
 const loading = ref(false);
+const page = ref(1);
+const pageSize = ref(5);
+const total = ref(0);
 
 /** 礼品维度兑换记录抽屉（PRD 5.4：查看所有礼品兑换记录及审核状态） */
 const recordsDrawer = reactive({ visible: false, loading: false, gift: null as Gift | null, rows: [] as Order[] });
@@ -82,7 +86,9 @@ function formatStatus(value: unknown) {
 async function load() {
   loading.value = true;
   try {
-    rows.value = await mallGifts();
+    const result = await mallGiftsPaged({ page: page.value, pageSize: pageSize.value });
+    rows.value = result.data;
+    total.value = result.meta.total;
   } catch (error) {
     ElMessage.error(apiErrorMsg(error, "加载礼品列表失败"));
   } finally {
@@ -201,12 +207,14 @@ async function save() {
   if (!name) return ElMessage.error("请填写礼品名称");
   if (!Number.isFinite(Number(form.pointsCost)) || Number(form.pointsCost) <= 0) return ElMessage.error("所需积分必须大于 0");
   if (!Number.isFinite(Number(form.stock)) || Number(form.stock) < 0) return ElMessage.error("库存不能为负数");
-  // 礼品名称唯一（含已下架礼品；编辑时排除自身），后端落地唯一约束见接口清单
-  const duplicate = rows.value.find((row) => row.name.trim() === name && row.id !== editId.value);
-  if (duplicate) return ElMessage.error(`礼品名称「${name}」已存在（含已下架礼品），请更换名称`);
-
   saving.value = true;
   try {
+    // 礼品名称唯一（含已下架礼品；编辑时排除自身），后端落地唯一约束见接口清单。
+    // 列表已分页只含当前页，此处单独拉全量查重，避免跨页重名漏检
+    const all = await mallGifts();
+    const duplicate = all.find((row) => row.name.trim() === name && row.id !== editId.value);
+    if (duplicate) return ElMessage.error(`礼品名称「${name}」已存在（含已下架礼品），请更换名称`);
+
     if (editId.value) {
       // 4.3 编辑不覆盖库存：stock 传打开弹窗时的原值（输入框已禁用不可改），新后端忽略、旧后端覆盖为相同值
       await updateGift(editId.value, {
@@ -298,6 +306,17 @@ onMounted(load);
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="pagination-bar">
+        <el-pagination
+          background
+          layout="total, prev, pager, next, jumper"
+          :total="total"
+          :page-size="pageSize"
+          :current-page="page"
+          @current-change="(p: number) => { page = p; load(); }"
+        />
+      </div>
     </div>
   </div>
 
@@ -441,6 +460,12 @@ onMounted(load);
 // ==============================
 .panel-body {
   padding: 20px;
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 
 // 编辑弹窗：库存禁用提示
