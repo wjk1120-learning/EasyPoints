@@ -57,6 +57,21 @@ describe("契约：新增礼品（文档 4.2）", () => {
     expect(created.id).toBe(1);
   });
 
+  it("请求体可选携带 description（商品描述，选填）", async () => {
+    setResponse(baseResult(GIFTS_FIXTURE[0]));
+
+    await createGift({
+      name: "按摩券",
+      pointsCost: 300,
+      stock: 2,
+      limitPerUser: 1,
+      status: "active",
+      description: "现场肩颈按摩 30 分钟",
+    });
+
+    expect(httpCalls[0].body).toMatchObject({ description: "现场肩颈按摩 30 分钟" });
+  });
+
   it("重名：HTTP 400 + msg 透传（文档 4.2 错误场景）", async () => {
     setResponse({ code: 0, msg: "礼品名称已存在（含已下架礼品）", data: null }, 400);
     await expect(

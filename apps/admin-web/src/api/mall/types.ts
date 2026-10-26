@@ -11,6 +11,8 @@ export interface Gift {
   status: "active" | "inactive" | string
   /** 形如 /uploads/xxx.png，展示时拼 API_BASE */
   coverImageUrl?: string
+  /** 商品描述（选填，≤500 字；后端空白归一为 null） */
+  description?: string | null
   createdAt?: string
   updatedAt?: string
 }
@@ -22,4 +24,6 @@ export interface GiftPayload {
   stock?: number
   limitPerUser: number | null
   status: "active" | "inactive" | string
+  /** 商品描述（选填，≤500 字；传空串后端归一为 null=清空） */
+  description?: string
 }

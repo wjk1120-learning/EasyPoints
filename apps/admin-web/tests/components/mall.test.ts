@@ -153,6 +153,42 @@ describe("礼品商城页（库存分离）", () => {
     expect(payload.stock).toBe(20); // 原值透传：新后端忽略，旧后端覆盖为同值
   });
 
+  it("描述列：有描述展示描述文本，无描述展示 —", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const rows = [...wrapper.findAll(".el-table__row")];
+    const withDesc = rows.find((r) => r.text().includes("京东购物卡"));
+    const noDesc = rows.find((r) => r.text().includes("保温杯"));
+    expect(withDesc!.text()).toContain("京东e卡电子卡密，下单审核通过后企微发送");
+    expect(noDesc!.text()).toContain("—");
+  });
+
+  it("编辑弹窗：回填商品描述，清空后保存 payload 描述为空串（后端归一 null=清空）", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    mockedUpdate.mockResolvedValue(fixtureGifts()[0]);
+    findRowButton("京东购物卡", "编辑")!.click();
+    await flushPromises();
+
+    const dialog = document.querySelector(".el-dialog")!;
+    const textarea = dialog.querySelector("textarea") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("京东e卡电子卡密，下单审核通过后企微发送");
+
+    textarea.value = "  ";
+    textarea.dispatchEvent(new Event("input"));
+    await flushPromises();
+
+    const saveBtn = ([...dialog.querySelectorAll("button")] as HTMLElement[]).find((b) => b.textContent === "保存");
+    saveBtn!.click();
+    await flushPromises();
+
+    expect(mockedUpdate).toHaveBeenCalledTimes(1);
+    const [, payload] = mockedUpdate.mock.calls[0];
+    expect(payload.description).toBe("");
+  });
+
   it("行内「调库存」：输入变化量后调 POST stock 接口（delta 语义）", async () => {
     const wrapper = mountPage();
     await flushPromises();

@@ -7,6 +7,8 @@ export interface Gift {
   stock?: number
   status?: string
   coverImageUrl?: string
+  /** 商品描述（选填，≤500 字；礼品卡片展示，最多两行截断） */
+  description?: string
   deliveryType?: string
   type?: string
   electronic?: boolean

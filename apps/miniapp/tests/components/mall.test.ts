@@ -21,7 +21,7 @@ import { createOrder } from "../../api/order/order";
 /** 契约 4.7 Gift 形状 */
 const GIFTS = [
   { id: 1, name: "机制马克杯", pointsCost: 100, stock: 5, status: "active", deliveryType: "physical" },
-  { id: 2, name: "颈椎按摩仪", pointsCost: 200, stock: 3, status: "active", deliveryType: "physical" },
+  { id: 2, name: "颈椎按摩仪", pointsCost: 200, stock: 3, status: "active", deliveryType: "physical", description: "适合久坐办公族的肩颈放松神器" },
   { id: 3, name: "限量手办", pointsCost: 999, stock: 0, status: "active", deliveryType: "physical" },
   { id: 5, name: "年度大会员", pointsCost: 800, stock: 2, status: "active", deliveryType: "electronic" },
   { id: 4, name: "下架老礼品", pointsCost: 50, stock: 9, status: "inactive", deliveryType: "physical" }
@@ -59,6 +59,14 @@ describe("积分商城（契约 4.7/4.8 / PRD 4.2）", () => {
     expect(wrapper.find(".cover-tag-sold").text()).toBe("已售罄");
   });
 
+  it("商品描述：有描述的卡片渲染 .gift-desc，无描述不渲染（契约 4.7 新增选填字段）", async () => {
+    const wrapper = await mountMall();
+
+    const descs = wrapper.findAll(".gift-desc");
+    expect(descs).toHaveLength(1);
+    expect(descs[0].text()).toBe("适合久坐办公族的肩颈放松神器");
+  });
+
   it("积分不足：弹窗提示且确认按钮禁用，不发兑换请求", async () => {
     const wrapper = await mountMall(); // 余额 500 < 800
 
@@ -86,6 +94,19 @@ describe("积分商城（契约 4.7/4.8 / PRD 4.2）", () => {
     expect(createOrder).toHaveBeenCalledWith(1);
     expect(stub.toasts).toContain("兑换申请已提交");
     expect(fetchGifts).toHaveBeenCalledTimes(2); // 提交后重新拉取（余额/库存刷新）
+  });
+
+  it("兑换弹窗：展示完整商品描述（不截断），无描述不渲染", async () => {
+    const wrapper = await mountMall();
+
+    await wrapper.findAll(".gift")[1].trigger("tap"); // 颈椎按摩仪（fixture 带描述）
+    await flushPromises();
+    expect(wrapper.find(".dialog-desc").text()).toBe("适合久坐办公族的肩颈放松神器");
+
+    await wrapper.find(".dialog-cancel").trigger("tap");
+    await wrapper.findAll(".gift")[0].trigger("tap"); // 马克杯（无描述）
+    await flushPromises();
+    expect(wrapper.find(".dialog-desc").exists()).toBe(false);
   });
 
   it("「可兑换礼品」筛选：只显有库存且积分足够的", async () => {

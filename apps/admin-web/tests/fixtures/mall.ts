@@ -11,6 +11,7 @@ export const GIFTS_FIXTURE = [
     status: "active",
     limitPerUser: 2,
     coverImageUrl: "/uploads/gifts/1/cover-a1b2.png",
+    description: "京东e卡电子卡密，下单审核通过后企微发送",
     createdAt: "2026-09-01 09:00:00",
     updatedAt: "2026-10-08 18:00:00",
   },

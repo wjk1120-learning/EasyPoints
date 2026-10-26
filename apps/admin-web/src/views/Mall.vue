@@ -39,6 +39,7 @@ const pendingCover = ref<{ file: File; previewUrl: string } | null>(null);
 
 const form = reactive({
   name: "",
+  description: "",
   pointsCost: 0,
   stock: 0,
   limitPerUser: null as number | null,
@@ -52,6 +53,7 @@ function clearPendingCover() {
 
 function resetForm() {
   form.name = "";
+  form.description = "";
   form.pointsCost = 0;
   form.stock = 0;
   form.limitPerUser = null;
@@ -69,6 +71,7 @@ function openCreate() {
 function openEdit(row: Gift) {
   editId.value = row.id;
   form.name = row.name || "";
+  form.description = row.description || "";
   form.pointsCost = Number(row.pointsCost || 0);
   form.stock = Number(row.stock || 0);
   form.limitPerUser = row.limitPerUser == null ? null : Number(row.limitPerUser);
@@ -242,6 +245,7 @@ async function save() {
       // 4.3 编辑不覆盖库存：stock 传打开弹窗时的原值（输入框已禁用不可改），新后端忽略、旧后端覆盖为相同值
       await updateGift(editId.value, {
         name,
+        description: form.description.trim(),
         pointsCost: form.pointsCost,
         stock: form.stock,
         limitPerUser: form.limitPerUser,
@@ -251,6 +255,7 @@ async function save() {
     } else {
       const created = await createGift({
         name,
+        description: form.description.trim(),
         pointsCost: form.pointsCost,
         stock: form.stock,
         limitPerUser: form.limitPerUser,
@@ -306,18 +311,21 @@ onMounted(load);
           </template>
         </el-table-column>
         <el-table-column prop="name" label="礼品" min-width="200" />
+        <el-table-column label="描述" min-width="160" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.description || "—" }}</template>
+        </el-table-column>
         <el-table-column prop="pointsCost" label="所需积分" width="120" />
         <el-table-column prop="stock" label="库存" width="100" />
-        <el-table-column label="创建时间" width="180">
-          <template #default="{ row }">{{ row.createdAt ? formatTimeText(row.createdAt) : "—" }}</template>
-        </el-table-column>
-        <el-table-column prop="limitPerUser" label="限购" width="100">
-          <template #default="{ row }">{{ row.limitPerUser == null ? "不限" : `${row.limitPerUser} / 人` }}</template>
-        </el-table-column>
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
             <el-tag :type="row.status === 'active' ? 'success' : 'warning'">{{ formatStatus(row.status) }}</el-tag>
           </template>
+        </el-table-column>
+        <el-table-column prop="limitPerUser" label="限购" width="100">
+          <template #default="{ row }">{{ row.limitPerUser == null ? "不限" : `${row.limitPerUser} / 人` }}</template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="180">
+          <template #default="{ row }">{{ row.createdAt ? formatTimeText(row.createdAt) : "—" }}</template>
         </el-table-column>
         <el-table-column label="操作" width="460" fixed="right">
           <template #default="{ row }">
@@ -375,6 +383,16 @@ onMounted(load);
     <el-form label-width="90px">
       <el-form-item label="礼品名称">
         <el-input v-model="form.name" placeholder="例如：京东购物卡 100 元" />
+      </el-form-item>
+      <el-form-item label="商品描述">
+        <el-input
+          v-model="form.description"
+          type="textarea"
+          :rows="3"
+          maxlength="500"
+          show-word-limit
+          placeholder="选填，展示在员工端礼品卡片上（≤500 字）"
+        />
       </el-form-item>
       <el-form-item label="所需积分">
         <el-input-number v-model="form.pointsCost" :min="1" :max="999999" style="width: 100%" />

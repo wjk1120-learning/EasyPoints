@@ -104,6 +104,7 @@ function isElectronic(gift: Gift) {
         </view>
         <view class="gift-body">
           <text class="gift-name">{{ gift.name }}</text>
+          <text v-if="gift.description" class="gift-desc">{{ gift.description }}</text>
           <view class="gift-price-row">
             <view class="gift-price">
               <AppIcon name="coin" :size="28" color="amber" />
@@ -133,6 +134,7 @@ function isElectronic(gift: Gift) {
             <text v-if="isElectronic(dialog.gift)" class="pill blue dialog-tag">电子兑换码</text>
           </view>
         </view>
+        <text v-if="dialog.gift.description" class="dialog-desc">{{ dialog.gift.description }}</text>
         <view class="dialog-row">
           <text class="dialog-label">消耗积分</text>
           <text class="dialog-cost">{{ formatPoints(dialog.gift.pointsCost) }} 积分</text>
@@ -232,6 +234,8 @@ function isElectronic(gift: Gift) {
   background: var(--surface);
   overflow: hidden;
   box-shadow: 0 1rpx 2rpx rgba(23, 26, 31, 0.03), 0 8rpx 24rpx rgba(23, 26, 31, 0.04);
+  display: flex;
+  flex-direction: column;
 }
 
 .gift:active {
@@ -293,6 +297,9 @@ function isElectronic(gift: Gift) {
 }
 
 .gift-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   padding: 20rpx 24rpx 24rpx;
 }
 
@@ -306,11 +313,27 @@ function isElectronic(gift: Gift) {
   white-space: nowrap;
 }
 
+/* 商品描述：卡片上最多两行，超出省略（纯展示，点击卡片仍是兑换） */
+.gift-desc {
+  display: -webkit-box;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  line-height: 34rpx;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: break-all;
+}
+
 .gift-price-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin-top: 12rpx;
+  /* 贴卡片底部：同行卡片等高，价格行距底边一致（padding-top 保住与名称/描述的最小间距） */
+  margin-top: auto;
+  padding-top: 12rpx;
 }
 
 .gift-price {
@@ -404,6 +427,21 @@ function isElectronic(gift: Gift) {
 
 .dialog-tag {
   font-size: 20rpx;
+}
+
+/* 商品描述：弹窗内完整展示（不截断），超长弹窗内滚动查看 */
+.dialog-desc {
+  display: block;
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 16rpx;
+  background: var(--field);
+  font-size: 24rpx;
+  color: var(--muted);
+  line-height: 1.6;
+  max-height: 280rpx;
+  overflow-y: auto;
+  word-break: break-all;
 }
 
 .dialog-row {
