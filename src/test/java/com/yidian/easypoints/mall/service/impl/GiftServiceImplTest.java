@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -74,6 +75,48 @@ class GiftServiceImplTest {
         ArgumentCaptor<GiftEntity> inserted = ArgumentCaptor.forClass(GiftEntity.class);
         verify(giftMapper).insert(inserted.capture());
         assertEquals(0, inserted.getValue().getStock());
+    }
+
+    @Test
+    void create_savesTrimmedDescription() {
+        GiftSaveDto dto = saveDto(null);
+        dto.setDescription("  京东e卡，有效期一年  ");
+        service.create(dto, ADMIN);
+
+        ArgumentCaptor<GiftEntity> inserted = ArgumentCaptor.forClass(GiftEntity.class);
+        verify(giftMapper).insert(inserted.capture());
+        assertEquals("京东e卡，有效期一年", inserted.getValue().getDescription());
+    }
+
+    @Test
+    void create_blankDescriptionStoredAsNull() {
+        GiftSaveDto dto = saveDto(null);
+        dto.setDescription("   ");
+        service.create(dto, ADMIN);
+
+        ArgumentCaptor<GiftEntity> inserted = ArgumentCaptor.forClass(GiftEntity.class);
+        verify(giftMapper).insert(inserted.capture());
+        assertNull(inserted.getValue().getDescription());
+    }
+
+    @Test
+    void create_rejectsOverlongDescription() {
+        GiftSaveDto dto = saveDto(null);
+        dto.setDescription("a".repeat(501));
+        assertEquals(400, assertThrows(BusinessException.class, () -> service.create(dto, ADMIN)).getHttpStatus());
+        verify(giftMapper, never()).insert(any());
+    }
+
+    @Test
+    void update_blankDescriptionClearsExistingOne() {
+        when(giftMapper.selectById(5L)).thenReturn(gift(5L, 10));
+        GiftSaveDto dto = saveDto(null);
+        dto.setDescription("   ");
+        service.update(5L, dto, ADMIN);
+
+        ArgumentCaptor<GiftEntity> saved = ArgumentCaptor.forClass(GiftEntity.class);
+        verify(giftMapper).update(saved.capture());
+        assertNull(saved.getValue().getDescription());
     }
 
     @Test

@@ -161,13 +161,14 @@ public class GiftServiceImpl implements GiftService {
         return gift;
     }
 
-    // 参数校验（附录：礼品参数不合法；stock 可空，非空时必须非负）
+    // 参数校验（附录：礼品参数不合法；stock 可空，非空时必须非负；description 可空，≤500 字）
     private void validate(GiftSaveDto dto) {
         if (dto == null || dto.getName() == null || dto.getName().isBlank()
                 || dto.getPointsCost() == null || dto.getPointsCost() <= 0
                 || (dto.getStock() != null && dto.getStock() < 0)
                 || (dto.getStatus() != null && GiftStatus.fromCode(dto.getStatus()) == null)
-                || (dto.getLimitPerUser() != null && dto.getLimitPerUser() <= 0)) {
+                || (dto.getLimitPerUser() != null && dto.getLimitPerUser() <= 0)
+                || (dto.getDescription() != null && dto.getDescription().length() > 500)) {
             throw BusinessException.badRequest("礼品参数不合法");
         }
     }
@@ -177,6 +178,16 @@ public class GiftServiceImpl implements GiftService {
         gift.setName(dto.getName().trim());
         gift.setPointsCost(dto.getPointsCost());
         gift.setLimitPerUser(dto.getLimitPerUser());
+        gift.setDescription(normalizeDescription(dto.getDescription()));
+    }
+
+    // 描述归一化：null/空白 → null（空串不入库，两端按「有无 description」判断展示）
+    private String normalizeDescription(String description) {
+        if (description == null) {
+            return null;
+        }
+        String trimmed = description.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     // 礼品存在性校验

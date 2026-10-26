@@ -20,4 +20,7 @@ public class GiftSaveDto {
 
     // 单人限兑数量（可空=不限）
     private Integer limitPerUser;
+
+    // 商品描述（可空，≤500 字；空白归一存 NULL，编辑传空即清空）
+    private String description;
 }
