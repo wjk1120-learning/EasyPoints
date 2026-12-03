@@ -13,6 +13,7 @@ import com.yidian.easypoints.mapper.GiftMapper;
 import com.yidian.easypoints.mapper.MessageOutboxMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
 import com.yidian.easypoints.mapper.OrderMapper;
+import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.point.pojo.dto.LedgerInput;
 import com.yidian.easypoints.point.service.PointsLedgerService;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -34,7 +36,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// 兑换下单与退分单测：余额/库存/限兑守卫、扣实时积分、驳回退分恰好一次
+// 兑换下单与退分单测：余额/库存/限兑守卫、扣实时积分、驳回退分恰好一次、通过全员广播/驳回仅本人
 class OrderServiceImplTest {
 
     private final OrderMapper orderMapper = mock(OrderMapper.class);
@@ -146,6 +148,10 @@ class OrderServiceImplTest {
         verify(pointsLedgerService, times(1)).post(refund.capture());
         assertEquals(200, refund.getValue().getPointsDelta());
         assertEquals("mall_order_refund", refund.getValue().getSourceType());
+        // 驳回仅通知本人，不全员广播
+        ArgumentCaptor<MessageOutboxEntity> rejectedNotice = ArgumentCaptor.forClass(MessageOutboxEntity.class);
+        verify(messageOutboxMapper, times(1)).insert(rejectedNotice.capture());
+        assertEquals("order_status", rejectedNotice.getValue().getType());
 
         // 终态后再点驳回：状态机拒绝，不再退分/回补
         OrderEntity rejected = new OrderEntity();
@@ -180,5 +186,41 @@ class OrderServiceImplTest {
         service.changeStatus(admin, 11L, approve);
         verify(orderMapper).updateStatus(11L, "approved", null);
         verify(pointsLedgerService, never()).post(any());
+    }
+
+    @Test
+    void changeStatus_approve_broadcastsToAllActive_besidesPersonalNotice() {
+        OrderEntity pending = new OrderEntity();
+        pending.setId(11L);
+        pending.setEmployeeId(1L);
+        pending.setGiftId(5L);
+        pending.setGiftName("保温杯");
+        pending.setPointsCost(200);
+        pending.setStatus("pending_review");
+        when(orderMapper.selectByIdForUpdate(11L)).thenReturn(pending);
+        when(employeeMapper.selectByIdForUpdate(1L)).thenReturn(employee(1L, 800));
+        when(orderMapper.selectById(11L)).thenReturn(pending);
+        when(employeeMapper.selectActiveIds()).thenReturn(List.of(1L, 2L, 3L));
+        AdminIdentity admin = new AdminIdentity(9L, "管理员", "super_admin", List.of());
+
+        OrderStatusDto approve = new OrderStatusDto();
+        approve.setStatus("approved");
+        service.changeStatus(admin, 11L, approve);
+
+        // 1 条本人订单状态通知 + 3 条全员兑换动态
+        ArgumentCaptor<MessageOutboxEntity> outbox = ArgumentCaptor.forClass(MessageOutboxEntity.class);
+        verify(messageOutboxMapper, times(4)).insert(outbox.capture());
+        List<MessageOutboxEntity> rows = outbox.getAllValues();
+        assertEquals("order_status", rows.get(0).getType());
+        assertEquals(1L, rows.get(0).getEmployeeId());
+        for (int i = 1; i < rows.size(); i++) {
+            assertEquals("order_approved", rows.get(i).getType());
+            assertEquals("pending", rows.get(i).getStatus());
+            assertTrue(rows.get(i).getPayload().contains("\"employeeName\":\"张三\""));
+            assertTrue(rows.get(i).getPayload().contains("\"giftName\":\"保温杯\""));
+            assertTrue(rows.get(i).getPayload().contains("\"pointsCost\":200"));
+            assertTrue(rows.get(i).getPayload().contains("\"orderId\":11"));
+            assertTrue(rows.get(i).getPayload().contains("\"giftId\":5"));
+        }
     }
 }

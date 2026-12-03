@@ -88,6 +88,34 @@ class MessageFormatterTest {
     }
 
     @Test
+    void format_giftPublished() {
+        MessageVo vo = MessageFormatter.format(message("gift_published",
+                "{\"giftId\":5,\"giftName\":\"保温杯\",\"pointsCost\":200}", "pending"));
+        assertEquals("新礼品上架", vo.getTitle());
+        assertEquals("礼品：保温杯；兑换价 200 积分", vo.getSummary());
+        assertEquals(5L, vo.getGiftId());
+    }
+
+    @Test
+    void format_taskPublished() {
+        MessageVo vo = MessageFormatter.format(message("task_published",
+                "{\"taskId\":7,\"taskName\":\"内训分享\",\"rewardPoints\":50}", "pending"));
+        assertEquals("新任务发布", vo.getTitle());
+        assertEquals("任务：内训分享；奖励 50 积分", vo.getSummary());
+        assertEquals(7L, vo.getTaskId());
+    }
+
+    @Test
+    void format_orderApproved() {
+        MessageVo vo = MessageFormatter.format(message("order_approved",
+                "{\"orderId\":11,\"giftId\":5,\"giftName\":\"保温杯\",\"pointsCost\":200,\"employeeName\":\"张三\"}",
+                "pending"));
+        assertEquals("兑换动态", vo.getTitle());
+        assertEquals("张三 兑换了礼品：保温杯；消耗 200 积分", vo.getSummary());
+        assertEquals(5L, vo.getGiftId());
+    }
+
+    @Test
     void format_shouldMarkReadState() {
         MessageOutboxEntity entity = message("point_changed", "{}", "mock_sent");
         entity.setReadAt(java.time.Instant.now());

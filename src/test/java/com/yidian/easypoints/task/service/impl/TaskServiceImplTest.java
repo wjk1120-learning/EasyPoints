@@ -2,9 +2,12 @@ package com.yidian.easypoints.task.service.impl;
 
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
+import com.yidian.easypoints.mapper.EmployeeMapper;
+import com.yidian.easypoints.mapper.MessageOutboxMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
 import com.yidian.easypoints.mapper.TaskClaimMapper;
 import com.yidian.easypoints.mapper.TaskMapper;
+import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.task.pojo.dto.TaskSaveDto;
 import com.yidian.easypoints.task.pojo.dto.TaskSubmitDto;
 import com.yidian.easypoints.task.pojo.entity.TaskClaimEntity;
@@ -26,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,7 +44,12 @@ class TaskServiceImplTest {
 
     private final OperationLogMapper operationLogMapper = mock(OperationLogMapper.class);
 
-    private final TaskServiceImpl service = new TaskServiceImpl(taskMapper, taskClaimMapper, operationLogMapper);
+    private final EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
+
+    private final MessageOutboxMapper messageOutboxMapper = mock(MessageOutboxMapper.class);
+
+    private final TaskServiceImpl service =
+            new TaskServiceImpl(taskMapper, taskClaimMapper, operationLogMapper, employeeMapper, messageOutboxMapper);
 
     private static TaskClaimEntity inProgressClaim() {
         TaskClaimEntity claim = new TaskClaimEntity();
@@ -98,6 +107,59 @@ class TaskServiceImplTest {
         assertEquals(Instant.parse("2026-10-20T15:59:59Z"), saved.getValue().getValidUntil());
         // 文档契约：新建默认已下架
         assertEquals("unpublished", saved.getValue().getStatus());
+        // 默认下架不广播
+        verify(messageOutboxMapper, never()).insert(any());
+    }
+
+    @Test
+    void publish_broadcastsToAllActiveEmployees() {
+        when(taskMapper.selectById(7L)).thenReturn(taskWithUntil(Instant.now().plusSeconds(3600)));
+        when(employeeMapper.selectActiveIds()).thenReturn(List.of(1L, 2L, 3L));
+
+        service.publish(7L, ADMIN);
+
+        ArgumentCaptor<MessageOutboxEntity> outbox = ArgumentCaptor.forClass(MessageOutboxEntity.class);
+        verify(messageOutboxMapper, times(3)).insert(outbox.capture());
+        for (MessageOutboxEntity row : outbox.getAllValues()) {
+            assertEquals("task_published", row.getType());
+            assertEquals("pending", row.getStatus());
+            assertEquals(0, row.getRetryCount());
+            assertTrue(row.getPayload().contains("\"taskId\":7"));
+            assertTrue(row.getPayload().contains("\"taskName\":\"月度之星评选\""));
+            assertTrue(row.getPayload().contains("\"rewardPoints\":100"));
+        }
+    }
+
+    @Test
+    void create_withPublishedStatus_broadcasts() {
+        TaskSaveDto dto = new TaskSaveDto();
+        dto.setName("月度之星评选");
+        dto.setRewardPoints(100);
+        dto.setStatus("published");
+        when(taskMapper.insert(any())).thenAnswer(invocation -> {
+            // 模拟 useGeneratedKeys 回填主键
+            invocation.getArgument(0, TaskEntity.class).setId(42L);
+            return 1;
+        });
+        when(employeeMapper.selectActiveIds()).thenReturn(List.of(1L, 2L));
+
+        service.create(dto, ADMIN);
+
+        ArgumentCaptor<MessageOutboxEntity> outbox = ArgumentCaptor.forClass(MessageOutboxEntity.class);
+        verify(messageOutboxMapper, times(2)).insert(outbox.capture());
+        for (MessageOutboxEntity row : outbox.getAllValues()) {
+            assertEquals("task_published", row.getType());
+            assertTrue(row.getPayload().contains("\"taskId\":42"));
+        }
+    }
+
+    @Test
+    void unpublish_doesNotBroadcast() {
+        when(taskMapper.selectById(7L)).thenReturn(taskWithUntil(Instant.now().plusSeconds(3600)));
+
+        service.unpublish(7L, ADMIN);
+
+        verify(messageOutboxMapper, never()).insert(any());
     }
 
     @Test

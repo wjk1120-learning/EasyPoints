@@ -10,8 +10,11 @@ import com.yidian.easypoints.mall.enums.GiftStatus;
 import com.yidian.easypoints.mall.pojo.dto.GiftSaveDto;
 import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
 import com.yidian.easypoints.mall.service.GiftService;
+import com.yidian.easypoints.mapper.EmployeeMapper;
 import com.yidian.easypoints.mapper.GiftMapper;
+import com.yidian.easypoints.mapper.MessageOutboxMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
+import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,6 +37,10 @@ public class GiftServiceImpl implements GiftService {
     private final UploadStorage uploadStorage;
 
     private final OperationLogMapper operationLogMapper;
+
+    private final EmployeeMapper employeeMapper;
+
+    private final MessageOutboxMapper messageOutboxMapper;
 
     // 管理端礼品分页（page/pageSize 均不传时返回全量——小表口径，管理端文档契约）
     @Override
@@ -114,9 +121,14 @@ public class GiftServiceImpl implements GiftService {
     @Override
     @Transactional
     public GiftEntity publish(long id, AdminIdentity admin) {
-        requireGift(id);
+        GiftEntity gift = requireGift(id);
         giftMapper.updateStatus(id, GiftStatus.ACTIVE.getCode());
         log("gift.published", admin, Map.of("giftId", id));
+        // 全员广播：商品上架通知全体在职员工（outbox 异步派发企微消息 + 通知中心）
+        broadcastAllActive("gift_published", Map.of(
+                "giftId", id,
+                "giftName", gift.getName(),
+                "pointsCost", gift.getPointsCost()));
         return giftMapper.selectById(id);
     }
 
@@ -182,5 +194,19 @@ public class GiftServiceImpl implements GiftService {
         log.setAction(action);
         log.setPayload(JsonUtil.toJson(payload));
         operationLogMapper.insert(log);
+    }
+
+    // 全员广播：全体在职员工逐人入队 outbox（调用方事务内提交；派发由 outbox worker 异步进行）
+    private void broadcastAllActive(String type, Map<String, Object> payload) {
+        String json = JsonUtil.toJson(payload);
+        for (Long employeeId : employeeMapper.selectActiveIds()) {
+            MessageOutboxEntity outbox = new MessageOutboxEntity();
+            outbox.setEmployeeId(employeeId);
+            outbox.setType(type);
+            outbox.setPayload(json);
+            outbox.setStatus("pending");
+            outbox.setRetryCount(0);
+            messageOutboxMapper.insert(outbox);
+        }
     }
 }

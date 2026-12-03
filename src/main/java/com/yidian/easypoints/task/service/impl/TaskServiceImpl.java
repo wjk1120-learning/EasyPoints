@@ -5,9 +5,12 @@ import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.common.util.PageUtil;
 import com.yidian.easypoints.common.util.TimeUtil;
+import com.yidian.easypoints.mapper.EmployeeMapper;
+import com.yidian.easypoints.mapper.MessageOutboxMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
 import com.yidian.easypoints.mapper.TaskClaimMapper;
 import com.yidian.easypoints.mapper.TaskMapper;
+import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import com.yidian.easypoints.task.enums.ClaimStatus;
 import com.yidian.easypoints.task.enums.TaskStatus;
@@ -44,6 +47,10 @@ public class TaskServiceImpl implements TaskService {
 
     private final OperationLogMapper operationLogMapper;
 
+    private final EmployeeMapper employeeMapper;
+
+    private final MessageOutboxMapper messageOutboxMapper;
+
     // 管理端任务分页
     @Override
     public PageResult<TaskEntity> adminPage(String status, Integer page, Integer pageSize) {
@@ -52,7 +59,7 @@ public class TaskServiceImpl implements TaskService {
                 taskMapper.selectPageAdmin(status, window.offset(), window.pageSize()));
     }
 
-    // 新建任务（文档契约：默认已下架）
+    // 新建任务（文档契约：默认已下架；直接以 published 创建时同步全员广播）
     @Override
     @Transactional
     public TaskEntity create(TaskSaveDto dto, AdminIdentity admin) {
@@ -63,6 +70,9 @@ public class TaskServiceImpl implements TaskService {
         task.setCreatedBy(admin.id());
         taskMapper.insert(task);
         log("task.created", String.valueOf(admin.id()), Map.of("task", task));
+        if (TaskStatus.PUBLISHED.getCode().equals(task.getStatus())) {
+            broadcastTaskPublished(task);
+        }
         return task;
     }
 
@@ -82,9 +92,10 @@ public class TaskServiceImpl implements TaskService {
     @Override
     @Transactional
     public TaskEntity publish(long id, AdminIdentity admin) {
-        requireTask(id);
+        TaskEntity task = requireTask(id);
         taskMapper.updateStatus(id, TaskStatus.PUBLISHED.getCode());
         log("task.published", String.valueOf(admin.id()), Map.of("taskId", id));
+        broadcastTaskPublished(task);
         return taskMapper.selectById(id);
     }
 
@@ -336,5 +347,22 @@ public class TaskServiceImpl implements TaskService {
         log.setAction(action);
         log.setPayload(JsonUtil.toJson(payload));
         operationLogMapper.insert(log);
+    }
+
+    // 任务发布全员广播：全体在职员工逐人入队 outbox（调用方事务内提交；派发由 outbox worker 异步进行）
+    private void broadcastTaskPublished(TaskEntity task) {
+        String payload = JsonUtil.toJson(Map.of(
+                "taskId", task.getId(),
+                "taskName", task.getName(),
+                "rewardPoints", task.getRewardPoints()));
+        for (Long employeeId : employeeMapper.selectActiveIds()) {
+            MessageOutboxEntity outbox = new MessageOutboxEntity();
+            outbox.setEmployeeId(employeeId);
+            outbox.setType("task_published");
+            outbox.setPayload(payload);
+            outbox.setStatus("pending");
+            outbox.setRetryCount(0);
+            messageOutboxMapper.insert(outbox);
+        }
     }
 }

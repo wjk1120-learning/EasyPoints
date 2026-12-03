@@ -539,7 +539,7 @@ POST /admin/mall/gifts/{id}/publish
 POST /admin/mall/gifts/{id}/unpublish
 ```
 
-下架礼品用户端隐藏、历史订单保留。响应 `data`：`Gift`。
+下架礼品用户端隐藏、历史订单保留。**上架全员广播 `gift_published`**（v4.4：全体在职员工收"新礼品上架"，payload 含 giftId/giftName/pointsCost）；下架不通知。响应 `data`：`Gift`。
 
 ---
 
@@ -651,6 +651,7 @@ POST /admin/orders/{id}/status
 | remark | String | 驳回必填 | 处理备注（空 400 `处理备注不能为空`） |
 
 审核通过即闭环终点；**驳回同事务自动退分**（type=`refund`，只回可用积分）+ 回补库存 + 日志 + 员工通知。
+**审核通过全员广播 `order_approved`**（v4.4："兑换动态"，payload 含 orderId/giftId/giftName/pointsCost/employeeName，公开兑换人姓名；与本人 `order_status` 通知并存）；驳回仅通知本人、不广播。
 
 **错误场景**：非法流转（重复审核等）400 `订单状态不能从 X 变更为 Y`；订单不存在 404 `订单不存在`。
 
@@ -808,6 +809,7 @@ POST /admin/tasks/{id}/delete      （文档契约路由；DELETE /admin/tasks/{
 ```
 
 删除为软删除（status=deleted），**员工领取记录历史保留**，需前端二次确认。均响应 `data: Task`。
+**上架全员广播 `task_published`**（v4.4：全体在职员工收"新任务发布"，payload 含 taskId/taskName/rewardPoints；新建任务直接以 published 创建时同样广播）；下架/编辑/删除不通知。
 
 ---
 
@@ -1648,12 +1650,15 @@ GET /uploads/**
 
 ### E. 消息类型（通知中心）
 
-`point_changed`（积分变动，payload.pointRecordId 可作申诉 targetId）、`order_status`、`appeal_result`、`task_review`、`application_review`、`vote_invitation`（到点推送，点消息直达投票详情）。
+`point_changed`（积分变动，payload.pointRecordId 可作申诉 targetId）、`order_status`、`appeal_result`、`task_review`、`application_review`、`vote_invitation`（到点推送，点消息直达投票详情）、
+`gift_published` / `task_published` / `order_approved`（v4.4 全员广播：商品上架 / 任务发布 / 兑换审核通过——逐人入队全体在职员工；消息行附 `giftId`/`taskId` 深链字段）。
 
 ---
 
-**文档版本**: v4.3
-**最后更新**: 2026-10-13
+**文档版本**: v4.4
+**最后更新**: 2026-12-03
+
+> v4.4 变更（2026-12-03）：**全员广播通知**——新增 3 类 outbox 消息 `gift_published`（4.5 上架广播）/ `task_published`（5.8 上架广播，新建直接 published 同样触发）/ `order_approved`（4.11 审核通过广播"兑换动态"，公开兑换人姓名，与本人 `order_status` 通知并存；驳回不广播），接收人为全体在职员工；通知中心消息行新增 `giftId`/`taskId` 深链字段（payload 提取）。库表变更：`message_outbox` 的 `chk_outbox_type` CHECK 扩至 10 类，已部署库执行 `db/03-upgrade-v4.4-outbox-broadcast.sql`。
 
 > v4.3 变更（2026-10-13）：① 3.5 个人积分明细导出（`GET /admin/reports/point-records.xlsx`）的 `month` 参数由必填改为**选填**——缺省导出该员工全量月份流水；`employeeId` 维持必填；month 传值时仍校验 yyyy-MM 格式（非法 400）。② 管理端鉴权 Redis 故障降级策略由 fail-closed 改为 **fail-open**（与员工端一致）：Redis 不可用时管理端接口凭有效 JWT 正常访问（原返回 401「登录状态校验失败」），JWT 验签/有效期与管理员账号实时校验不受影响；代价是故障窗口内已登出/已提版本的令牌在自然过期前仍有效。③ 4.1 礼品列表响应定稿为 `PageResult{total,rows}` 包装（前端联调反馈②轮定稿，正文原「裸数组」表述为笔误并修正），接口补可选 `page/pageSize`（不传时 rows 全量，与员工列表 11.1 同小表口径；原实现返回裸数组，同步改为包装）。④ 9.2/9.3 投票 VotePayload 补录 `description String 否`（补充说明，选填；与 9.1 Vote 行 `description` 输出闭环，后端创建/编辑均已接收存储）。
 

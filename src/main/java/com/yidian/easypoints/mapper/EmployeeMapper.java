@@ -63,4 +63,7 @@ public interface EmployeeMapper {
 
     // 查询全员积分汇总导出行（xlsx 定稿口径；辖内裁剪，累计积分倒序）
     List<EmployeeVo> selectPointsSummaryRows(EmployeePageQuery query);
+
+    // 在职员工 ID 列表（全员广播通知的接收人范围）
+    List<Long> selectActiveIds();
 }

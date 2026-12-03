@@ -10,7 +10,7 @@ public class MessageVo {
 
     private Long id;
 
-    // 消息类型（point_changed/order_status/appeal_result/task_review/application_review/vote_invitation）
+    // 消息类型（point_changed/order_status/appeal_result/task_review/application_review/vote_invitation/gift_published/task_published/order_approved）
     private String type;
 
     // 派发状态（pending/processing/mock_sent/failed）
@@ -33,6 +33,12 @@ public class MessageVo {
 
     // 关联投票 ID（深链字段：payload 含 voteId 时带出——如 vote_invitation，前端点击直达投票详情；其余为 null）
     private Long voteId;
+
+    // 关联礼品 ID（深链字段：payload 含 giftId 时带出——如 gift_published/order_approved，前端点击直达礼品；其余为 null）
+    private Long giftId;
+
+    // 关联任务 ID（深链字段：payload 含 taskId 时带出——如 task_published，前端点击直达任务；其余为 null）
+    private Long taskId;
 
     private Instant createdAt;
 

@@ -25,17 +25,19 @@ public final class MessageFormatter {
         vo.setReadAt(entity.getReadAt());
         vo.setCreatedAt(entity.getCreatedAt());
         vo.setUpdatedAt(entity.getUpdatedAt());
-        vo.setVoteId(extractVoteId(entity));
+        vo.setVoteId(extractId(entity, "voteId"));
+        vo.setGiftId(extractId(entity, "giftId"));
+        vo.setTaskId(extractId(entity, "taskId"));
         fillTitleAndSummary(vo, entity);
         return vo;
     }
 
-    // 深链投票 ID（payload 含数值 voteId 时带出，如 vote_invitation；解析失败静默为 null）
-    private static Long extractVoteId(MessageOutboxEntity entity) {
+    // 深链 ID 提取（payload 含数值 ID 时带出，如 voteId/giftId/taskId；解析失败静默为 null）
+    private static Long extractId(MessageOutboxEntity entity, String key) {
         try {
             Map<String, Object> payload = JsonUtil.readMap(entity.getPayload());
-            Object voteId = payload.get("voteId");
-            return voteId instanceof Number number ? number.longValue() : null;
+            Object value = payload.get(key);
+            return value instanceof Number number ? number.longValue() : null;
         } catch (Exception e) {
             return null;
         }
@@ -76,6 +78,21 @@ public final class MessageFormatter {
                 vo.setTitle("投票邀请");
                 vo.setSummary("有新的投票待你参与：" + text(payload, "title")
                         + "（截止 " + text(payload, "endAt") + "）");
+            }
+            case "gift_published" -> {
+                vo.setTitle("新礼品上架");
+                vo.setSummary(join("礼品：" + text(payload, "giftName"),
+                        "兑换价 " + (int) number(payload, "pointsCost") + " 积分"));
+            }
+            case "task_published" -> {
+                vo.setTitle("新任务发布");
+                vo.setSummary(join("任务：" + text(payload, "taskName"),
+                        "奖励 " + (int) number(payload, "rewardPoints") + " 积分"));
+            }
+            case "order_approved" -> {
+                vo.setTitle("兑换动态");
+                vo.setSummary(join(text(payload, "employeeName") + " 兑换了礼品：" + text(payload, "giftName"),
+                        "消耗 " + (int) number(payload, "pointsCost") + " 积分"));
             }
             default -> {
                 // 未知类型：标题退化为类型码，摘要退化为原文

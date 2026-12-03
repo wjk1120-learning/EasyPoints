@@ -66,6 +66,13 @@
         from employees
     </select>
 
+    <!--  在职员工 ID 列表（全员广播通知的接收人范围）  -->
+    <select id="selectActiveIds" resultType="java.lang.Long">
+        select id
+        from employees
+        where status = 'active'
+    </select>
+
     <!--  分页查询员工（keyword/部门/状态 + 辖内裁剪，创建倒序；行带部门名）  -->
     <select id="selectPage" parameterType="com.yidian.easypoints.common.pojo.dto.EmployeePageQuery"
             resultType="com.yidian.easypoints.common.pojo.vo.EmployeeVo">

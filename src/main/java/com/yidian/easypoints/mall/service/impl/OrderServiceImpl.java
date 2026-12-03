@@ -196,6 +196,29 @@ public class OrderServiceImpl implements OrderService {
         outbox.setStatus("pending");
         outbox.setRetryCount(0);
         messageOutboxMapper.insert(outbox);
+        // 审核通过 → 全员广播兑换动态（公开兑换人姓名；与本人订单状态通知并存）
+        if (OrderStatus.APPROVED == target) {
+            broadcastAllActive("order_approved", Map.of(
+                    "orderId", orderId,
+                    "giftId", order.getGiftId(),
+                    "giftName", order.getGiftName(),
+                    "pointsCost", order.getPointsCost(),
+                    "employeeName", safeEmployeeName));
+        }
         return orderMapper.selectById(orderId);
+    }
+
+    // 全员广播：全体在职员工逐人入队 outbox（调用方事务内提交；派发由 outbox worker 异步进行）
+    private void broadcastAllActive(String type, Map<String, Object> payload) {
+        String json = JsonUtil.toJson(payload);
+        for (Long employeeId : employeeMapper.selectActiveIds()) {
+            MessageOutboxEntity outbox = new MessageOutboxEntity();
+            outbox.setEmployeeId(employeeId);
+            outbox.setType(type);
+            outbox.setPayload(json);
+            outbox.setStatus("pending");
+            outbox.setRetryCount(0);
+            messageOutboxMapper.insert(outbox);
+        }
     }
 }
