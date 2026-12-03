@@ -1,6 +1,0 @@
-# 本地联调临时覆盖（不提交）：把后端切到 dev profile，放开 wecomUserId/employeeId 直登。
-# 切回生产：删除本文件后执行 docker compose up -d 重建 app 容器。
-services:
-  app:
-    environment:
-      SPRING_PROFILES_ACTIVE: dev

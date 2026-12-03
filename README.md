@@ -62,21 +62,29 @@ mvn clean package
 - dev 调试冒充（仅 dev profile，且未携带 Authorization 时生效）：请求头 `x-admin-id: admin-root|admin-rd|数字`、`x-employee-id: emp-001|emp-002|数字`
 - API 全索引见 [Easy-Points-API.md](./Easy-Points-API.md)
 
-## 部署（docker compose）
+## 部署（docker compose，单 app 容器）
+
+部署形态：**仅应用一个容器**，直连服务器自备的 MySQL/Redis（不容器化数据库）；对外直接发布端口，HTTPS 由外部网关/负载均衡处理。
 
 ```bash
-# 1) 编辑 docker-compose.yml：替换所有 change-me 占位值（MySQL/Redis/JWT/企微）
-# 2) 一键起全链路（MySQL + Redis + 应用 + Nginx；应用镜像本地构建）
+# 0) 准备 db/ 目录（不入库，需从开发机拷贝，含 01-04 四个 SQL）
+# 1) 服务器 MySQL 手工建库（应用专用账号仅授权业务库；root 只留给运维）：
+mysql -u root -p < src/main/resources/db/01-schema.sql
+mysql -u root -p < src/main/resources/db/02-seed.sql   # 种子：初始管理员 admin/admin123，上线前改密
+#    ⚠ 03/04 是存量库升级脚本（v4.4 广播 CHECK / v4.5 任务范围限员），全新库勿执行
+# 2) 配置环境变量：cp .env.example .env 后填真实值
+#    （服务器 MySQL/Redis 地址与账号、JWT_SECRET、企微三要素；带 :? 的变量缺失时
+#     docker compose 直接报错拒绝起栈，不会带默认密码启动）
+# 3) 起栈（应用镜像本地构建）
 docker compose up -d --build
 ```
 
-- **凭据口径**：占位值直接维护在 `docker-compose.yml`（无 .env 文件）。该文件是 git 跟踪文件，在部署机上填入真实密码后请勿提交，避免凭据入库。
-
-- **首次启动自动建库**：MySQL 容器按文件名顺序执行 `src/main/resources/db/`（schema + 种子）；仅数据卷为空时执行一次，之后 `up` 不会重复初始化。种子含初始管理员与演示数据，上线前替换并改密。
-- **最小权限**：应用使用专用账号 `easypoints`（仅授权 `easy_points` 库），root 只留给初始化与运维。
-- **对外入口只有 Nginx 80**（TLS 就绪后按 `nginx/conf.d/easy-points.conf` 内注释启用 443）；MySQL/Redis/应用端口均不发布到宿主机。管理端前端构建产物放入 `nginx/admin-dist` 后按注释启用静态托管。
-- **数据持久化**：`mysql-data` / `redis-data` / `uploads-data` / `app-logs` 四个命名卷。
+- **凭据口径**：真实值一律放 `.env`（gitignore 拦截，绝不提交）；compose 中无任何密码默认值。
+- **对外端口**：`API_PORT`（默认 3000）直连发布；容器内监听同端口，healthcheck 随之生效。
+- **数据持久化**：`uploads-data` / `app-logs` 两个命名卷（数据库持久化由服务器 MySQL/Redis 自理）。
+- **Redis 依赖**：鉴权即时撤销/幂等锁/企微 token 缓存/outbox 派发互斥依赖 Redis，建议服务器 Redis 常驻；短时故障应用可降级运行（鉴权 fail-open），但企微消息派发会暂停。
 - 健康检查：`docker compose ps` 看 app 容器状态（探活 `/health`，MySQL 不可达即 unhealthy）。
+- 内存：容器 `mem_limit 1g`，JVM 堆按 `MaxRAMPercentage=75%` 自适应。
 
 ## 环境变量与生产配置
 

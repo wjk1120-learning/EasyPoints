@@ -110,6 +110,8 @@
                     <!-- prod 真实配置（含密码）不入 jar：母本留在源码目录（gitignored），
                          本地 prod 运行复制到项目根、部署时放 jar 同级，Spring 优先读外部文件 -->
                     <exclude>application-prod.yaml</exclude>
+                    <!-- 建库/升级脚本（02-seed 含口令 hash）仅用于服务器手工建库，不随 jar/镜像分发 -->
+                    <exclude>db/</exclude>
                 </excludes>
             </resource>
         </resources>
