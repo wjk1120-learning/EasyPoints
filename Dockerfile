@@ -22,9 +22,6 @@ RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 # 测试环境可用 -e SPRING_PROFILES_ACTIVE=dev 覆盖
 ENV SPRING_PROFILES_ACTIVE=prod
 
-# 日志落盘目录（logback-spring.xml 经 logging.file.path 读取；挂卷持久化见 compose）
-ENV LOGGING_FILE_PATH=/app/logs
-
 # 应用配置一律走环境变量注入（MYSQL_*/REDIS_*/JWT_SECRET/WECOM_*/API_PORT），
 # prod 配置母本已被 pom 排除出 jar，镜像内不含任何密码；
 # 堆大小随容器 mem_limit 自适应（compose 侧 mem_limit=1g，堆约占 75%），

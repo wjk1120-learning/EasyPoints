@@ -48,10 +48,11 @@ services:
       WECOM_CORP_SECRET: ${WECOM_CORP_SECRET:-}
     volumes:
       - uploads-data:/app/uploads
-      # 日志直接落服务器宿主机磁盘（与数据库自备口径一致，运维可直接查看/采集）：
-      # .env 的 LOG_DIR 指定宿主机目录（默认 ./logs）；首次部署需 mkdir 并授权容器内
-      # 运行账号（uid 1001）：mkdir -p "$LOG_DIR" && chown -R 1001:1001 "$LOG_DIR"
-      - ${LOG_DIR:-./logs}:/app/logs
+      # 日志同路径 bind mount（对齐 BZ-Hospital）：容器内写入路径=宿主机查看路径，
+      # 由 .env 的 LOGGING_FILE_PATH 单一变量维护两侧一致。
+      # 部署前置（目录缺失 RollingFileAppender 建不了文件，启动即失败）：
+      #   mkdir -p "$LOGGING_FILE_PATH" && chown -R 1001:1001 "$LOGGING_FILE_PATH"
+      - ${LOGGING_FILE_PATH:-/var/log/easy-points}:${LOGGING_FILE_PATH:-/var/log/easy-points}
     healthcheck:
       # /health 内部探测 MySQL 可达性，ok=false 即不健康；端口随 API_PORT 变量，勿硬编码
       test: ["CMD-SHELL", "curl -sf http://localhost:$${API_PORT:-3000}/health | grep -q '\"ok\":true'"]
