@@ -71,6 +71,24 @@
         <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">#{taskId}</foreach>
     </select>
 
+    <!--  统计任务有效领取数（占用名额口径：状态≠rejected，驳回自动释放；领取事务锁任务行后调用）  -->
+    <select id="countActiveByTaskId" resultType="long">
+        select count(*)
+        from task_claims
+        where task_id = #{taskId}
+          and status != 'rejected'
+    </select>
+
+    <!--  批量统计任务有效领取数（员工端大厅 claimedCount 组装；同上占用口径）  -->
+    <select id="countActiveByTaskIds" resultType="com.yidian.easypoints.task.pojo.vo.TaskClaimCountVo">
+        select task_id as taskId, count(*) as claimedCount
+        from task_claims
+        where status != 'rejected'
+          and task_id in
+        <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">#{taskId}</foreach>
+        group by task_id
+    </select>
+
     <!--  员工提交成果（状态置 submitted + 文字与佐证图片）  -->
     <update id="updateSubmit">
         update task_claims

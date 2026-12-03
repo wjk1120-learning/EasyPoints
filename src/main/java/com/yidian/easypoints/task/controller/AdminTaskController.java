@@ -7,6 +7,7 @@ import com.yidian.easypoints.common.response.BaseResult;
 import com.yidian.easypoints.common.response.PageResult;
 import com.yidian.easypoints.task.pojo.dto.TaskSaveDto;
 import com.yidian.easypoints.task.pojo.entity.TaskEntity;
+import com.yidian.easypoints.task.pojo.vo.AdminTaskDetailVo;
 import com.yidian.easypoints.task.service.TaskService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +36,13 @@ public class AdminTaskController {
                                                    @RequestParam(required = false) Integer page,
                                                    @RequestParam(required = false) Integer pageSize) {
         return BaseResult.success(taskService.adminPage(status, page, pageSize));
+    }
+
+    // 任务详情（编辑回显：Task 行 + 部门范围 ID/名称）
+    @GetMapping("/{id}")
+    @RequireContentAdmin
+    public BaseResult<AdminTaskDetailVo> detail(@PathVariable long id) {
+        return BaseResult.success(taskService.adminDetail(id));
     }
 
     // 新建任务

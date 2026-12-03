@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.yidian.easypoints.mapper.TaskDepartmentMapper">
+
+    <!--  批量新增任务部门范围（创建/编辑时整体重建）  -->
+    <insert id="insertBatch">
+        insert into task_departments (task_id, department_id) values
+        <foreach collection="list" item="item" separator=",">(#{item.taskId}, #{item.departmentId})</foreach>
+    </insert>
+
+    <!--  删除任务全部部门范围（编辑时整体重建）  -->
+    <delete id="deleteByTaskId">
+        delete from task_departments
+        where task_id = #{taskId}
+    </delete>
+
+    <!--  查询任务的部门范围 ID 列表（详情回显 / 领取范围校验）  -->
+    <select id="selectDeptIdsByTaskId" resultType="long">
+        select department_id
+        from task_departments
+        where task_id = #{taskId}
+    </select>
+
+    <!--  批量查询多个任务的部门范围行（员工端大厅 claimable 组装）  -->
+    <select id="selectByTaskIds" resultType="com.yidian.easypoints.task.pojo.entity.TaskDepartmentEntity">
+        select task_id, department_id, created_at
+        from task_departments
+        where task_id in
+        <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">#{taskId}</foreach>
+    </select>
+
+</mapper>

@@ -673,8 +673,9 @@ GET /miniapp/tasks?scope={scope}&page={page}&pageSize={pageSize}
 | page / pageSize | int | 否  | 1 / 50 | 分页                                            |
 
 **响应 `data`：`PageResult`**，`rows` 为 `List<Task>`。**status 为个人视角状态**（v4.2 小程序契约）：
-`open`（可领取，未领取）/ `in_progress` / `pending_review` / `approved` / `rejected`（本人领取记录状态），
-另附 `statusText` 中文与 `title`（=name）；scope=all 时仅 published 且在有效期内，**截止临近在前、长期有效排最后**。
+`open`（可领取，未领取）/ `locked`（v4.5：可见但不可领——范围外或满员）/ `in_progress` / `pending_review` / `approved` / `rejected`（本人领取记录状态），
+另附 `statusText` 中文与 `title`（=name）；scope=all 时仅 published 且在有效期内，**截止临近在前、长期有效排最后**；
+**范围外/满员任务对员工可见但标记不可领**（v4.5 口径，与投票的不可见裁剪不同，保留运营曝光）。
 
 **Task 结构**
 
@@ -687,8 +688,12 @@ GET /miniapp/tasks?scope={scope}&page={page}&pageSize={pageSize}
 | requirement  | String  | 完成要求                                      |
 | deadline     | String  | 截止日（yyyy-MM-dd，由 validUntil 推导；null=长期有效） |
 | validFrom / validUntil | String | 有效期起/止（兼容输出，东八区时间） |
-| status       | String  | 个人视角状态（open/记录状态；见上）           |
-| statusText   | String  | 状态中文（可领取/进行中/待审核/已通过/已驳回）|
+| maxClaimers  | Integer | 领取人数上限（null=不限；v4.5）               |
+| claimedCount | Integer | 有效领取数（占用口径=状态≠rejected，驳回释放名额；v4.5） |
+| claimable    | boolean | 当前员工是否可领取（未领取 + 部门在范围内 + 未满员；v4.5） |
+| claimDisabledReason | String | 不可领取原因（claimable=false 时：`out_of_scope`/`full`；v4.5） |
+| status       | String  | 个人视角状态（open/locked/记录状态；见上）    |
+| statusText   | String  | 状态中文（可领取/不在可领取范围/名额已满/进行中/待审核/已通过/已驳回）|
 | claimedByMe  | boolean | 本人是否已领取（已领取/已提交/已审恒 true）   |
 | createdBy    | Long    | 创建管理员                                    |
 | createdAt / updatedAt | String | 创建/更新时间                      |
@@ -705,7 +710,8 @@ POST /miniapp/tasks/{id}/claim
 
 → 201，`data` 为更新后的**任务行**（status=`in_progress`，见 [Task 结构](#task-结构)）。一人一任务仅可领取一次（唯一键兜底）。
 
-**错误场景**：任务不存在/已下架/不在有效期 404 `任务不存在或已下架`；重复领取 400 `已领取过该任务`。
+**错误场景**：任务不存在/已下架/不在有效期 404 `任务不存在或已下架`；重复领取 400 `已领取过该任务`；
+任务指定了部门且员工直属部门不在范围内 400 `不在可领取范围内`（v4.5）；领取人数已达 `maxClaimers` 上限 400 `名额已满`（v4.5；驳回自动释放名额）。
 
 ---
 
@@ -793,8 +799,30 @@ PUT  /admin/tasks/{id}
 | deadline     | String  | 否   | 截止日（yyyy-MM-dd；映射 validUntil=当日 23:59:59 东八区） |
 | validFrom / validUntil | String（时间） | 否 | 兼容入参（deadline 非空时以 deadline 为准） |
 | status       | String  | 否   | **新建默认 unpublished（文档契约：默认已下架）**          |
+| departmentIds | List\<Long\> | 否 | **部门范围，可多选（v4.5）**：空/缺省=全员可领；指定后仅部门内员工可领（范围外任务员工端可见但不可领）；编辑时整体重建，传入空数组即恢复全员 |
+| maxClaimers  | Integer | 否   | **领取人数上限（v4.5）**：空=不限；非空须 ≥1；先到先得，占用口径=领取状态≠rejected（驳回释放名额）；编辑收紧范围/调小上限不追溯已有领取记录 |
 
-**响应 `data`：`Task`**。**错误场景**：参数非法 400 `参数格式不合法`；任务不存在 404 `任务不存在`。
+**响应 `data`：`Task`**。**错误场景**：参数非法 400 `参数格式不合法`（含 maxClaimers<1）；departmentIds 含不存在部门 400 `部门不存在`；任务不存在 404 `任务不存在`。
+
+---
+
+### 5.5b 任务详情（管理端）
+
+**请求**
+
+```
+GET /admin/tasks/{id}
+```
+
+**响应 `data`：`AdminTaskDetail`**——`Task` 行 + 部门范围回显（v4.5，编辑页用）：
+
+| 字段             | 类型           | 说明                                       |
+| ---------------- | -------------- | ------------------------------------------ |
+| （Task 全部字段） | —              | 同 5.6 响应（含 maxClaimers）              |
+| departmentIds    | List\<Long\>   | 部门范围 ID（空=全员可领）                 |
+| departmentNames  | List\<String\> | 部门范围名称（顺序与 departmentIds 一致）  |
+
+**错误场景**：任务不存在 404 `任务不存在`。
 
 ---
 
@@ -1655,8 +1683,10 @@ GET /uploads/**
 
 ---
 
-**文档版本**: v4.4
+**文档版本**: v4.5
 **最后更新**: 2026-12-03
+
+> v4.5 变更（2026-12-03）：**任务定向发布 + 限制人数**——① 5.6/5.7 新建/编辑任务 `TaskPayload` 新增 `departmentIds`（部门范围，可多选；空=全员可领；指定后仅部门内员工可领，范围外任务员工端**可见但不可领**）与 `maxClaimers`（领取人数上限，空=不限、非空须≥1；先到先得，驳回自动释放名额）；新增 5.5b 任务详情 `GET /admin/tasks/{id}`（编辑回显：departmentIds/departmentNames）。② 5.2 领取新增 400 `不在可领取范围内` / `名额已满`（领取事务锁任务行防并发超领）。③ 5.1 Task 结构新增 `maxClaimers`/`claimedCount`/`claimable`/`claimDisabledReason`，status 新增 `locked`（statusText：不在可领取范围/名额已满）。④ 库表变更：`tasks` 加 `max_claimers` 列 + 新表 `task_departments`，已部署库执行 `db/04-upgrade-v4.5-task-scope.sql`。
 
 > v4.4 变更（2026-12-03）：**全员广播通知**——新增 3 类 outbox 消息 `gift_published`（4.5 上架广播）/ `task_published`（5.8 上架广播，新建直接 published 同样触发）/ `order_approved`（4.11 审核通过广播"兑换动态"，公开兑换人姓名，与本人 `order_status` 通知并存；驳回不广播），接收人为全体在职员工；通知中心消息行新增 `giftId`/`taskId` 深链字段（payload 提取）。库表变更：`message_outbox` 的 `chk_outbox_type` CHECK 扩至 10 类，已部署库执行 `db/03-upgrade-v4.4-outbox-broadcast.sql`。
 

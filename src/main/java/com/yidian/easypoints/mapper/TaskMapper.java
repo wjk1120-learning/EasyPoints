@@ -23,6 +23,9 @@ public interface TaskMapper {
     // 按主键查询任务
     TaskEntity selectById(@Param("id") Long id);
 
+    // 按主钥锁行查询任务（领取事务内限员校验前置：锁任务行串行化同任务领取）
+    TaskEntity selectByIdForUpdate(@Param("id") Long id);
+
     // 按主键批量查询任务（员工端"我的任务"行组装用）
     List<TaskEntity> selectByIds(@Param("ids") List<Long> ids);
 

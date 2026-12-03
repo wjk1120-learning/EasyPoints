@@ -34,6 +34,9 @@ public class TaskEntity {
     // 状态（published/unpublished；deleted 为内部软删除值）
     private String status;
 
+    // 领取人数上限（NULL=不限；先到先得，占用口径=状态≠rejected，驳回自动释放名额）
+    private Integer maxClaimers;
+
     // 创建管理员（审计快照，不建外键）
     private Long createdBy;
 

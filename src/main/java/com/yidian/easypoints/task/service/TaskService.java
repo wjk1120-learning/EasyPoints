@@ -5,15 +5,21 @@ import com.yidian.easypoints.task.pojo.dto.TaskSaveDto;
 import com.yidian.easypoints.task.pojo.dto.TaskSubmitDto;
 import com.yidian.easypoints.task.pojo.entity.TaskClaimEntity;
 import com.yidian.easypoints.task.pojo.entity.TaskEntity;
+import com.yidian.easypoints.task.pojo.vo.AdminTaskDetailVo;
 import com.yidian.easypoints.task.pojo.vo.TaskClaimVo;
 import com.yidian.easypoints.task.pojo.vo.TaskVo;
 import com.yidian.easypoints.common.response.PageResult;
 
 // 任务模块：管理端任务 CRUD/上下架/软删除 + 员工端大厅/领取/提交/我的任务
+// 领取范围：departmentIds 空=全员可领；指定部门=范围内可领（范围外可见但不可领）
+// 限员：maxClaimers 空=不限；先到先得，占用口径=领取状态≠rejected（驳回自动释放名额）
 public interface TaskService {
 
     // 管理端任务分页（含 deleted）
     PageResult<TaskEntity> adminPage(String status, Integer page, Integer pageSize);
+
+    // 管理端任务详情（编辑回显：Task 行 + 部门范围 ID/名称）
+    AdminTaskDetailVo adminDetail(long id);
 
     // 新建任务
     TaskEntity create(TaskSaveDto dto, AdminIdentity admin);

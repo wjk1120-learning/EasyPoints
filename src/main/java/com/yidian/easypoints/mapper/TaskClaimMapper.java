@@ -2,6 +2,7 @@ package com.yidian.easypoints.mapper;
 
 import com.yidian.easypoints.task.pojo.dto.TaskClaimAdminQuery;
 import com.yidian.easypoints.task.pojo.entity.TaskClaimEntity;
+import com.yidian.easypoints.task.pojo.vo.TaskClaimCountVo;
 import com.yidian.easypoints.task.pojo.vo.TaskClaimVo;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -38,6 +39,12 @@ public interface TaskClaimMapper {
 
     // 查询员工在给定任务集合中已领取（任意状态）的任务 ID（任务大厅 claimedByMe 派生）
     List<Long> selectClaimedTaskIds(@Param("employeeId") Long employeeId, @Param("taskIds") List<Long> taskIds);
+
+    // 统计任务有效领取数（占用名额口径：状态≠rejected，驳回自动释放；领取事务锁任务行后调用）
+    long countActiveByTaskId(@Param("taskId") Long taskId);
+
+    // 批量统计任务有效领取数（员工端大厅 claimedCount 组装；同上占用口径）
+    List<TaskClaimCountVo> countActiveByTaskIds(@Param("taskIds") List<Long> taskIds);
 
     // 员工提交成果（状态置 submitted + 文字与佐证图片）
     int updateSubmit(@Param("id") Long id, @Param("submittedText") String submittedText,
