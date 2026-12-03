@@ -48,8 +48,10 @@ services:
       WECOM_CORP_SECRET: ${WECOM_CORP_SECRET:-}
     volumes:
       - uploads-data:/app/uploads
-      # logback-spring.xml 经 LOGGING_FILE_PATH=/app/logs 落盘（Dockerfile 已固定）
-      - app-logs:/app/logs
+      # 日志直接落服务器宿主机磁盘（与数据库自备口径一致，运维可直接查看/采集）：
+      # .env 的 LOG_DIR 指定宿主机目录（默认 ./logs）；首次部署需 mkdir 并授权容器内
+      # 运行账号（uid 1001）：mkdir -p "$LOG_DIR" && chown -R 1001:1001 "$LOG_DIR"
+      - ${LOG_DIR:-./logs}:/app/logs
     healthcheck:
       # /health 内部探测 MySQL 可达性，ok=false 即不健康；端口随 API_PORT 变量，勿硬编码
       test: ["CMD-SHELL", "curl -sf http://localhost:$${API_PORT:-3000}/health | grep -q '\"ok\":true'"]
@@ -67,4 +69,3 @@ services:
 
 volumes:
   uploads-data:
-  app-logs:
