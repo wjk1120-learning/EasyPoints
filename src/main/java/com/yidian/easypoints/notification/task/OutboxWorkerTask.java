@@ -40,8 +40,7 @@ public class OutboxWorkerTask {
         MDC.put(RequestTraceFilter.MDC_TASK, "outbox派发");
         RedisLockService.LockResult lock = redisLockService.tryLock(LOCK_KEY, lockTtlSeconds());
         if (lock == RedisLockService.LockResult.CONFLICT) {
-            // 他实例持有锁：本实例跳过本轮
-            MDC.remove(RequestTraceFilter.MDC_TASK);
+            // 他实例持有锁：本实例跳过本轮（MDC 移除在 finally，不放此处防遗漏）
             return;
         }
         // DEGRADED（Redis 故障）时继续：原子认领本身防重复派发

@@ -3,6 +3,7 @@ package com.yidian.easypoints.task.service.impl;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.pojo.entity.EmployeeEntity;
+import com.yidian.easypoints.common.service.RedisLockService;
 import com.yidian.easypoints.mapper.DepartmentMapper;
 import com.yidian.easypoints.mapper.EmployeeMapper;
 import com.yidian.easypoints.mapper.MessageOutboxMapper;
@@ -31,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -58,8 +61,11 @@ class TaskServiceImplTest {
 
     private final MessageOutboxMapper messageOutboxMapper = mock(MessageOutboxMapper.class);
 
+    private final RedisLockService redisLockService = mock(RedisLockService.class);
+
     private final TaskServiceImpl service = new TaskServiceImpl(taskMapper, taskClaimMapper,
-            taskDepartmentMapper, departmentMapper, operationLogMapper, employeeMapper, messageOutboxMapper);
+            taskDepartmentMapper, departmentMapper, operationLogMapper, employeeMapper, messageOutboxMapper,
+            redisLockService);
 
     private static TaskClaimEntity inProgressClaim() {
         TaskClaimEntity claim = new TaskClaimEntity();
@@ -128,6 +134,7 @@ class TaskServiceImplTest {
     @Test
     void publish_broadcastsToAllActiveEmployees() {
         when(taskMapper.selectById(7L)).thenReturn(taskWithUntil(Instant.now().plusSeconds(3600)));
+        when(redisLockService.tryAcquire(anyString(), anyLong())).thenReturn(true);
         when(employeeMapper.selectActiveIds()).thenReturn(List.of(1L, 2L, 3L));
 
         service.publish(7L, ADMIN);
@@ -155,6 +162,7 @@ class TaskServiceImplTest {
             invocation.getArgument(0, TaskEntity.class).setId(42L);
             return 1;
         });
+        when(redisLockService.tryAcquire(anyString(), anyLong())).thenReturn(true);
         when(employeeMapper.selectActiveIds()).thenReturn(List.of(1L, 2L));
 
         service.create(dto, ADMIN);

@@ -4,6 +4,7 @@ import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.pojo.entity.DepartmentEntity;
 import com.yidian.easypoints.common.pojo.entity.EmployeeEntity;
+import com.yidian.easypoints.common.service.RedisLockService;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.common.util.PageUtil;
 import com.yidian.easypoints.common.util.TimeUtil;
@@ -62,6 +63,8 @@ public class TaskServiceImpl implements TaskService {
     private final EmployeeMapper employeeMapper;
 
     private final MessageOutboxMapper messageOutboxMapper;
+
+    private final RedisLockService redisLockService;
 
     // 管理端任务分页
     @Override
@@ -478,7 +481,11 @@ public class TaskServiceImpl implements TaskService {
     }
 
     // 任务发布全员广播：全体在职员工逐人入队 outbox（调用方事务内提交；派发由 outbox worker 异步进行）
+    // 幂等锁防双击/重试重复广播（Redis 故障放行退化，重复仅多一轮推送无数据损坏）
     private void broadcastTaskPublished(TaskEntity task) {
+        if (!redisLockService.tryAcquire("easypoints:idem:broadcast:task:" + task.getId(), 10)) {
+            return;
+        }
         String payload = JsonUtil.toJson(Map.of(
                 "taskId", task.getId(),
                 "taskName", task.getName(),

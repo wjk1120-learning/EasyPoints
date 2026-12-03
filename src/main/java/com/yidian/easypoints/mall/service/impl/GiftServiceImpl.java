@@ -3,6 +3,7 @@ package com.yidian.easypoints.mall.service.impl;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.response.PageResult;
+import com.yidian.easypoints.common.service.RedisLockService;
 import com.yidian.easypoints.common.service.UploadStorage;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.common.util.PageUtil;
@@ -44,6 +45,8 @@ public class GiftServiceImpl implements GiftService {
     private final EmployeeMapper employeeMapper;
 
     private final MessageOutboxMapper messageOutboxMapper;
+
+    private final RedisLockService redisLockService;
 
     // 管理端礼品分页（page/pageSize 均不传时返回全量——小表口径，管理端文档契约）
     @Override
@@ -127,11 +130,13 @@ public class GiftServiceImpl implements GiftService {
         GiftEntity gift = requireGift(id);
         giftMapper.updateStatus(id, GiftStatus.ACTIVE.getCode());
         log("gift.published", admin, Map.of("giftId", id));
-        // 全员广播：商品上架通知全体在职员工（outbox 异步派发企微消息 + 通知中心）
-        broadcastAllActive("gift_published", Map.of(
-                "giftId", id,
-                "giftName", gift.getName(),
-                "pointsCost", gift.getPointsCost()));
+        // 全员广播：商品上架通知全体在职员工（幂等锁防双击/重试重复广播；Redis 故障放行退化）
+        if (redisLockService.tryAcquire("easypoints:idem:broadcast:gift:" + id, 10)) {
+            broadcastAllActive("gift_published", Map.of(
+                    "giftId", id,
+                    "giftName", gift.getName(),
+                    "pointsCost", gift.getPointsCost()));
+        }
         return giftMapper.selectById(id);
     }
 

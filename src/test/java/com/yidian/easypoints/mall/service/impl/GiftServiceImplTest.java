@@ -3,6 +3,7 @@ package com.yidian.easypoints.mall.service.impl;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.common.exception.BusinessException;
 import com.yidian.easypoints.common.response.PageResult;
+import com.yidian.easypoints.common.service.RedisLockService;
 import com.yidian.easypoints.common.service.UploadStorage;
 import com.yidian.easypoints.mall.pojo.dto.GiftSaveDto;
 import com.yidian.easypoints.mall.pojo.entity.GiftEntity;
@@ -23,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -45,8 +48,10 @@ class GiftServiceImplTest {
 
     private final MessageOutboxMapper messageOutboxMapper = mock(MessageOutboxMapper.class);
 
+    private final RedisLockService redisLockService = mock(RedisLockService.class);
+
     private final GiftServiceImpl service = new GiftServiceImpl(giftMapper, orderMapper, uploadStorage,
-            operationLogMapper, employeeMapper, messageOutboxMapper);
+            operationLogMapper, employeeMapper, messageOutboxMapper, redisLockService);
 
     private static final AdminIdentity ADMIN = new AdminIdentity(9L, "管理员", "super_admin", null);
 
@@ -216,6 +221,7 @@ class GiftServiceImplTest {
     @Test
     void publish_broadcastsToAllActiveEmployees() {
         when(giftMapper.selectById(5L)).thenReturn(gift(5L, 10));
+        when(redisLockService.tryAcquire(anyString(), anyLong())).thenReturn(true);
         when(employeeMapper.selectActiveIds()).thenReturn(List.of(1L, 2L, 3L));
 
         service.publish(5L, ADMIN);
@@ -230,6 +236,17 @@ class GiftServiceImplTest {
             assertTrue(row.getPayload().contains("\"giftName\":\"保温杯\""));
             assertTrue(row.getPayload().contains("\"pointsCost\":200"));
         }
+    }
+
+    @Test
+    void publish_skipsBroadcast_whenIdemLockConflicts() {
+        when(giftMapper.selectById(5L)).thenReturn(gift(5L, 10));
+        when(redisLockService.tryAcquire(anyString(), anyLong())).thenReturn(false);
+
+        service.publish(5L, ADMIN);
+
+        // 双击第二轮：幂等锁冲突跳过广播，上架状态变更照常
+        verify(messageOutboxMapper, never()).insert(any());
     }
 
     @Test
