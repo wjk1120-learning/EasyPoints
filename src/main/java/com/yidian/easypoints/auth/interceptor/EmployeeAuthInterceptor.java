@@ -1,6 +1,7 @@
 package com.yidian.easypoints.auth.interceptor;
 
 import tools.jackson.databind.ObjectMapper;
+import com.yidian.easypoints.auth.filter.RequestTraceFilter;
 import com.yidian.easypoints.auth.pojo.vo.EmployeeIdentity;
 import com.yidian.easypoints.auth.service.JwtService;
 import com.yidian.easypoints.auth.service.RevocationService;
@@ -10,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -75,6 +77,8 @@ public class EmployeeAuthInterceptor implements HandlerInterceptor {
             AuthResponseWriter.write(response, 401, "未登录", objectMapper);
             return false;
         }
+        // MDC 身份回填：后续业务日志自动带员工身份（RequestTraceFilter finally 清理）
+        MDC.put(RequestTraceFilter.MDC_USER_ID, "employee:" + employee.getId());
         request.setAttribute(ATTR_CURRENT_EMPLOYEE, new EmployeeIdentity(employee.getId()));
         return true;
     }

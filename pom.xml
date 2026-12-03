@@ -41,6 +41,13 @@
             <artifactId>spring-boot-starter-jackson</artifactId>
         </dependency>
 
+        <!-- 文件日志 JSON 行输出（logstash-logback-encoder）：SLS/ELK 免解析直接采集；控制台仍为人读格式 -->
+        <dependency>
+            <groupId>net.logstash.logback</groupId>
+            <artifactId>logstash-logback-encoder</artifactId>
+            <version>8.1</version>
+        </dependency>
+
         <!-- Redis 仅承担三类角色（鉴权即时撤销/幂等与分布式锁/可丢弃缓存），Lettuce 懒连接 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

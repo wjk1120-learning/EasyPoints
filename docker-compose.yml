@@ -48,7 +48,7 @@ services:
       WECOM_CORP_SECRET: ${WECOM_CORP_SECRET:-}
     volumes:
       - uploads-data:/app/uploads
-      # logback-spring.xml 按 LOG_PATH=/app/logs 落盘（Dockerfile 已固定）
+      # logback-spring.xml 经 LOGGING_FILE_PATH=/app/logs 落盘（Dockerfile 已固定）
       - app-logs:/app/logs
     healthcheck:
       # /health 内部探测 MySQL 可达性，ok=false 即不健康；端口随 API_PORT 变量，勿硬编码

@@ -2,6 +2,7 @@ package com.yidian.easypoints.auth.interceptor;
 
 import tools.jackson.databind.ObjectMapper;
 import com.yidian.easypoints.auth.annotation.RequireContentAdmin;
+import com.yidian.easypoints.auth.filter.RequestTraceFilter;
 import com.yidian.easypoints.auth.pojo.entity.AdminEntity;
 import com.yidian.easypoints.auth.pojo.vo.AdminIdentity;
 import com.yidian.easypoints.auth.service.JwtService;
@@ -12,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
@@ -85,6 +87,8 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
         }
         AdminIdentity identity = new AdminIdentity(admin.getId(), admin.getName(), admin.getRole(),
                 adminDepartmentMapper.selectDepartmentIdsByAdminId(admin.getId()));
+        // MDC 身份回填：后续业务日志自动带管理员身份（RequestTraceFilter finally 清理）
+        MDC.put(RequestTraceFilter.MDC_USER_ID, "admin:" + admin.getId());
         request.setAttribute(ATTR_CURRENT_ADMIN, identity);
         if (handler instanceof HandlerMethod handlerMethod) {
             RequireContentAdmin annotation = AnnotatedElementUtils.findMergedAnnotation(
