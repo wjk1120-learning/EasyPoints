@@ -16,6 +16,7 @@ import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.notification.service.OutboxService;
 import com.yidian.easypoints.common.response.PageResult;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
+import com.yidian.easypoints.wecom.service.WeComErrcodeHints;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -46,33 +47,72 @@ public class OutboxServiceImpl implements OutboxService {
 
     private final OutboxProperties props;
 
-    // 派发一轮：回收超时 → 认领 → 逐条派发 → 回写状态
+    // 派发一轮：回收超时 → 认领（退避到点的） → 逐条派发 → 按错误分类回写
     @Override
     @Transactional
     public DispatchReport dispatchOnce() {
         // 1. 超时回收（processing 卡死行回 pending）
         messageOutboxMapper.updateRecoverTimeouts(Instant.now().minusSeconds(props.getProcessingTimeoutSec()));
-        // 2. 原子认领（本事务内 FOR UPDATE SKIP LOCKED，多实例安全）
-        List<Long> ids = messageOutboxMapper.selectClaimableIds(props.getMaxRetries(), props.getBatchSize());
+        // 2. 原子认领（本事务内 FOR UPDATE SKIP LOCKED，多实例安全；仅认领退避时间已到的 pending 行）
+        List<Long> ids = messageOutboxMapper.selectClaimableIds(
+                props.getTransientMaxRetries(), Instant.now(), props.getBatchSize());
         if (ids.isEmpty()) {
             return new DispatchReport(List.of(), List.of());
         }
         messageOutboxMapper.updateStatusProcessing(ids);
         List<MessageOutboxEntity> batch = messageOutboxMapper.selectByIds(ids);
-        // 3. 逐条派发（当前 mock_sent，真实接入替换 WeComMessageChannel 实现即可）
+        // 3. 逐条派发（结果含 errcode/errmsg；失败按分类走退避或停发，45009 限流中止本轮）
         List<MessageOutboxEntity> sent = new ArrayList<>();
         List<FailedItem> failed = new ArrayList<>();
-        for (MessageOutboxEntity message : batch) {
-            boolean ok = weComMessageChannel.send(message.getEmployeeId(), message.getType(), message.getPayload());
-            if (ok) {
+        for (int i = 0; i < batch.size(); i++) {
+            MessageOutboxEntity message = batch.get(i);
+            if (props.getThrottleMs() > 0 && i > 0) {
+                try {
+                    Thread.sleep(props.getThrottleMs());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            WeComMessageChannel.SendResult result =
+                    weComMessageChannel.send(message.getEmployeeId(), message.getType(), message.getPayload());
+            if (result.ok()) {
                 messageOutboxMapper.updateDispatchSuccess(message.getId());
                 sent.add(message);
-            } else {
-                messageOutboxMapper.updateDispatchFailure(message.getId(), props.getMaxRetries());
-                failed.add(new FailedItem(message.getId(), "wecom dispatch failed"));
+                continue;
+            }
+            String reason = WeComErrcodeHints.describe(result);
+            messageOutboxMapper.updateDispatchFailure(message.getId(), nextStatus(result, message),
+                    nextRetryAt(result, message), reason);
+            failed.add(new FailedItem(message.getId(), reason));
+            // 企微限流：剩余未派发行回 pending（退避时间不动），下轮再发，避免整批烧掉重试次数
+            if (result.errcode() == 45009) {
+                List<Long> remaining = batch.stream().skip(i + 1L).map(MessageOutboxEntity::getId).toList();
+                if (!remaining.isEmpty()) {
+                    messageOutboxMapper.updateStatusPendingBack(remaining);
+                }
+                break;
             }
         }
         return new DispatchReport(sent, failed);
+    }
+
+    // 失败回写状态：确定性类（81013 等）1 次即停等人工；瞬时类未达上限退避再试，达上限停发
+    private String nextStatus(WeComMessageChannel.SendResult result, MessageOutboxEntity message) {
+        if (!WeComErrcodeHints.isTransient(result.errcode())) {
+            return "failed";
+        }
+        return message.getRetryCount() + 1 >= props.getTransientMaxRetries() ? "failed" : "pending";
+    }
+
+    // 瞬时类退避时间：第 n 次失败后延迟 backoffMinutes[n-1]（1min→5min→…→2h）；停发/确定性类为 null
+    private Instant nextRetryAt(WeComMessageChannel.SendResult result, MessageOutboxEntity message) {
+        if (!"pending".equals(nextStatus(result, message))) {
+            return null;
+        }
+        List<Long> backoff = props.getBackoffMinutes();
+        int index = Math.min(message.getRetryCount(), backoff.size() - 1);
+        return Instant.now().plusSeconds(backoff.get(index) * 60);
     }
 
     // 管理端 outbox 分页
@@ -95,9 +135,12 @@ public class OutboxServiceImpl implements OutboxService {
     public Map<String, Object> meta() {
         Map<String, Object> config = new LinkedHashMap<>();
         config.put("processingTimeoutSec", props.getProcessingTimeoutSec());
-        config.put("maxRetries", props.getMaxRetries());
+        config.put("transientMaxRetries", props.getTransientMaxRetries());
+        config.put("backoffMinutes", props.getBackoffMinutes());
+        config.put("throttleMs", props.getThrottleMs());
         config.put("batchSize", props.getBatchSize());
-        return Map.of("types", messageOutboxMapper.selectTypeCounts(), "config", config);
+        return Map.of("types", messageOutboxMapper.selectTypeCounts(), "config", config,
+                "failed", messageOutboxMapper.countByStatus("failed"));
     }
 
     // 人工重试单条（仅辖内员工的消息）

@@ -39,6 +39,9 @@ public interface OrderMapper {
     // 统计员工对某礼品的有效订单数（status NOT IN rejected/cancelled；单人限兑校验）
     int countActiveByEmployeeAndGift(@Param("employeeId") Long employeeId, @Param("giftId") Long giftId);
 
+    // 统计某礼品的全部订单数（含所有状态；礼品删除前的引用检查——有订单历史即不可删）
+    long countByGiftId(@Param("giftId") Long giftId);
+
     // 统计待审核订单数（审核中心待办；deptIds 辖内裁剪，null=全局）
     long countPendingReview(@Param("deptIds") List<Long> deptIds);
 

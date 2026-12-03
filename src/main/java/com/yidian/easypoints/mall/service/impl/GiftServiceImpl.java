@@ -14,6 +14,7 @@ import com.yidian.easypoints.mapper.EmployeeMapper;
 import com.yidian.easypoints.mapper.GiftMapper;
 import com.yidian.easypoints.mapper.MessageOutboxMapper;
 import com.yidian.easypoints.mapper.OperationLogMapper;
+import com.yidian.easypoints.mapper.OrderMapper;
 import com.yidian.easypoints.notification.pojo.entity.MessageOutboxEntity;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,8 @@ public class GiftServiceImpl implements GiftService {
     private static final String MSG_NAME_EXISTS = "礼品名称已存在（含已下架礼品）";
 
     private final GiftMapper giftMapper;
+
+    private final OrderMapper orderMapper;
 
     private final UploadStorage uploadStorage;
 
@@ -153,13 +156,31 @@ public class GiftServiceImpl implements GiftService {
         return giftMapper.selectById(id);
     }
 
-    // 参数校验（附录：礼品参数不合法；stock 可空，非空时必须非负）
+    // 删除礼品（零订单物理删除清库；已有兑换订单拒绝——订单历史需可追溯，仅可下架。
+    // 锁行查询与下单同锁礼品行：删除事务提交后并发下单读到不到礼品自然失败，无删除瞬间下单竞态）
+    @Override
+    @Transactional
+    public GiftEntity delete(long id, AdminIdentity admin) {
+        GiftEntity gift = giftMapper.selectByIdForUpdate(id);
+        if (gift == null) {
+            throw BusinessException.notFound("礼品不存在");
+        }
+        if (orderMapper.countByGiftId(id) > 0) {
+            throw BusinessException.badRequest("该礼品已有历史兑换记录，仅可下架，不能删除");
+        }
+        giftMapper.deleteById(id);
+        log("gift.deleted", admin, Map.of("giftId", id, "name", gift.getName()));
+        return gift;
+    }
+
+    // 参数校验（附录：礼品参数不合法；stock 可空，非空时必须非负；description 可空，≤500 字）
     private void validate(GiftSaveDto dto) {
         if (dto == null || dto.getName() == null || dto.getName().isBlank()
                 || dto.getPointsCost() == null || dto.getPointsCost() <= 0
                 || (dto.getStock() != null && dto.getStock() < 0)
                 || (dto.getStatus() != null && GiftStatus.fromCode(dto.getStatus()) == null)
-                || (dto.getLimitPerUser() != null && dto.getLimitPerUser() <= 0)) {
+                || (dto.getLimitPerUser() != null && dto.getLimitPerUser() <= 0)
+                || (dto.getDescription() != null && dto.getDescription().length() > 500)) {
             throw BusinessException.badRequest("礼品参数不合法");
         }
     }
@@ -169,6 +190,16 @@ public class GiftServiceImpl implements GiftService {
         gift.setName(dto.getName().trim());
         gift.setPointsCost(dto.getPointsCost());
         gift.setLimitPerUser(dto.getLimitPerUser());
+        gift.setDescription(normalizeDescription(dto.getDescription()));
+    }
+
+    // 描述归一化：null/空白 → null（空串不入库，两端按「有无 description」判断展示）
+    private String normalizeDescription(String description) {
+        if (description == null) {
+            return null;
+        }
+        String trimmed = description.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     // 礼品存在性校验

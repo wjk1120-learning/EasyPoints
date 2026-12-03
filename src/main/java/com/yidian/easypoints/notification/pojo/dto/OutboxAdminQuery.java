@@ -8,7 +8,7 @@ import java.util.List;
 @Data
 public class OutboxAdminQuery {
 
-    // 派发状态筛选（pending/processing/mock_sent/failed）
+    // 派发状态筛选（pending/processing/sent/failed）
     private String status;
 
     // 消息类型筛选（point_changed/order_status/...）

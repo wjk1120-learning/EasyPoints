@@ -32,7 +32,7 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
-      database: ${REDIS_DATABASE:}
+      database: ${REDIS_DATABASE:0}
       timeout: 5s
   servlet:
     multipart:

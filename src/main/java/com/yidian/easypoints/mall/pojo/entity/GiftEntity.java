@@ -28,6 +28,9 @@ public class GiftEntity {
     // 封面图 URL（/uploads/gifts/{id}/cover-{uuid}.{ext}）
     private String coverImageUrl;
 
+    // 商品描述（选填，≤500 字；员工端礼品卡片纯展示）
+    private String description;
+
     private Instant createdAt;
 
     private Instant updatedAt;

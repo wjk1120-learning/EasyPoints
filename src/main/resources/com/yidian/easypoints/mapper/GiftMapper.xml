@@ -4,11 +4,12 @@
 
     <!--  新增礼品（主键回填）  -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
-        insert into gifts (name, points_cost, stock, status, limit_per_user, cover_image_url)
-        values (#{name}, #{pointsCost}, #{stock}, #{status}, #{limitPerUser}, #{coverImageUrl})
+        insert into gifts (name, points_cost, stock, status, limit_per_user, cover_image_url, description)
+        values (#{name}, #{pointsCost}, #{stock}, #{status}, #{limitPerUser}, #{coverImageUrl}, #{description})
     </insert>
 
-    <!--  修改礼品（动态更新非空传入字段；id 不可改；不含库存——库存仅走 updateStock/adjustStock，防与并发兑换互相覆盖）  -->
+    <!--  修改礼品（动态更新非空传入字段；id 不可改；不含库存——库存仅走 updateStock/adjustStock，防与并发兑换互相覆盖；
+          description 无条件覆盖（service 层空白归一为 NULL）——支持编辑清空描述，同 limit_per_user 口径  -->
     <update id="update" parameterType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
         update gifts
         <set>
@@ -16,6 +17,7 @@
             <if test="pointsCost != null">points_cost = #{pointsCost},</if>
             <if test="status != null">status = #{status},</if>
             limit_per_user = #{limitPerUser},
+            description = #{description},
         </set>
         where id = #{id}
     </update>
@@ -41,16 +43,22 @@
         where id = #{id}
     </update>
 
+    <!--  按主键删除礼品（物理删除；仅零订单礼品允许，引用检查在 service 层锁行后进行）  -->
+    <delete id="deleteById">
+        delete from gifts
+        where id = #{id}
+    </delete>
+
     <!--  按主键查询礼品  -->
     <select id="selectById" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
-        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
+        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, description, created_at, updated_at
         from gifts
         where id = #{id}
     </select>
 
     <!--  按主键锁行查询礼品（下单/退分事务内防超兑、防并发回补）  -->
     <select id="selectByIdForUpdate" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
-        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
+        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, description, created_at, updated_at
         from gifts
         where id = #{id}
         for update
@@ -65,7 +73,7 @@
 
     <!--  分页查询全部礼品（管理端全量含 inactive；size 为 null 时全量）  -->
     <select id="selectAllPaged" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
-        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
+        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, description, created_at, updated_at
         from gifts
         order by id asc
         <if test="size != null">limit #{offset}, #{size}</if>
@@ -73,7 +81,7 @@
 
     <!--  查询上架礼品（员工端仅 status=active；库存 0 由前端置灰）  -->
     <select id="selectActive" resultType="com.yidian.easypoints.mall.pojo.entity.GiftEntity">
-        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, created_at, updated_at
+        select id, name, points_cost, stock, status, limit_per_user, cover_image_url, description, created_at, updated_at
         from gifts
         where status = 'active'
         order by id asc

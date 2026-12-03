@@ -43,6 +43,9 @@ public interface EmployeeMapper {
     // 查询全部员工联系条目（通讯录同步差异计算用）
     List<EmployeeEntity> selectAllContacts();
 
+    // 在职员工 ID 列表（全员广播与规则更新通知的接收人范围）
+    List<Long> selectActiveIds();
+
     // 分页查询员工（keyword 姓名模糊/部门/状态筛选 + 辖内裁剪，创建倒序；行带 departmentName）
     List<EmployeeVo> selectPage(EmployeePageQuery query);
 
@@ -55,7 +58,7 @@ public interface EmployeeMapper {
     // 实际积分榜（过滤 inactive，cumulative_points 降序；points=实际积分）
     List<LeaderboardRowVo> selectLeaderboardByCumulative();
 
-    // 按辖内部门统计员工数（dashboard employeeCount；deptIds=null 全局）
+    // 按辖内部门统计在岗员工数（dashboard employeeCount；仅 active；deptIds=null 全局）
     long countByScope(@Param("deptIds") List<Long> deptIds);
 
     // 查询员工导出行（xlsx；同列表筛选 keyword/部门/状态 + 辖内裁剪，创建倒序，不分页；行带部门名）
@@ -63,7 +66,4 @@ public interface EmployeeMapper {
 
     // 查询全员积分汇总导出行（xlsx 定稿口径；辖内裁剪，累计积分倒序）
     List<EmployeeVo> selectPointsSummaryRows(EmployeePageQuery query);
-
-    // 在职员工 ID 列表（全员广播通知的接收人范围）
-    List<Long> selectActiveIds();
 }

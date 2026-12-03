@@ -84,4 +84,11 @@ public class AdminGiftController {
                                               @CurrentAdmin AdminIdentity admin) {
         return BaseResult.success(giftService.uploadCover(id, file, admin));
     }
+
+    // 删除礼品（零订单物理删除；已有兑换订单 400 仅可下架）
+    @PostMapping("/{id}/delete")
+    @RequireContentAdmin(msg = "无权操作礼品")
+    public BaseResult<GiftEntity> delete(@PathVariable long id, @CurrentAdmin AdminIdentity admin) {
+        return BaseResult.success(giftService.delete(id, admin));
+    }
 }

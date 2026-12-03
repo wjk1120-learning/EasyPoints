@@ -34,4 +34,7 @@ public interface GiftService {
 
     // 上传封面（仅图片；返回更新后的礼品）
     GiftEntity uploadCover(long id, MultipartFile file, AdminIdentity admin);
+
+    // 删除礼品（零订单物理删除；已有兑换订单 400 仅可下架——订单历史需可追溯；不存在 404）
+    GiftEntity delete(long id, AdminIdentity admin);
 }

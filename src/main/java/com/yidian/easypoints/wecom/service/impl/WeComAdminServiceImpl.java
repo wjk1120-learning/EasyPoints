@@ -15,12 +15,15 @@ import com.yidian.easypoints.wecom.config.WeComProperties;
 import com.yidian.easypoints.wecom.pojo.vo.ContactPullReportVo;
 import com.yidian.easypoints.wecom.pojo.vo.ContactSyncReportVo;
 import com.yidian.easypoints.wecom.service.WeComAdminService;
+import com.yidian.easypoints.wecom.service.WeComApiException;
 import com.yidian.easypoints.wecom.service.WeComClient;
+import com.yidian.easypoints.wecom.service.WeComErrcodeHints;
 import com.yidian.easypoints.wecom.service.WeComTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -29,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 // 企微管理端能力实现：一键同步日志 wecom.contacts_synced；拉取同步日志 wecom.contacts_pulled；手动派发日志 wecom.messages_dispatched
 @Service
@@ -71,6 +75,10 @@ public class WeComAdminServiceImpl implements WeComAdminService {
         }
         try {
             PullOutcome outcome = pullAndUpsert();
+            // total=0 防御：名单为空多为可见范围配置异常，拒绝执行禁用，防止误配置停用全库员工
+            if (outcome.rosterUserIds().isEmpty()) {
+                throw new BusinessException(502, "拉取到 0 名成员，疑似可见范围配置异常，已拒绝同步");
+            }
             long disabled = disableAbsentEmployees(outcome.rosterUserIds());
             OperationLogEntity logRow = new OperationLogEntity();
             logRow.setActorId(String.valueOf(admin.id()));
@@ -113,22 +121,62 @@ public class WeComAdminServiceImpl implements WeComAdminService {
         if (!props.configured()) {
             throw new BusinessException(503, "企微凭据未配置，无法拉取通讯录");
         }
-        String accessToken = weComTokenService.accessToken();
-        if (accessToken == null) {
-            throw new BusinessException(502, "获取企微 access_token 失败");
-        }
-        List<WeComClient.WecomDepartment> departments = weComClient.listDepartments(accessToken);
+        List<WeComClient.WecomDepartment> departments = callWithTokenRetry(weComClient::listDepartments);
         // department/list 正常必含根部门，空列表视同拉取失败
         if (departments == null || departments.isEmpty()) {
             throw new BusinessException(502, "拉取企微部门失败");
         }
         DepartmentSyncOutcome deptOutcome = upsertDepartments(departments);
-        List<WeComClient.WecomUser> users = weComClient.listDepartmentUsers(accessToken);
-        if (users == null) {
-            throw new BusinessException(502, "拉取企微成员失败");
+        // 成员拉取起点=本次返回部门中的顶层部门（父不在名单内者；根部门 parentid=0 天然入选）
+        // 可见范围=全公司时顶层仅根部门（一次请求）；可见范围=部分部门时逐顶层拉取后合并
+        List<WeComClient.WecomUser> users = new ArrayList<>();
+        for (Long topDeptId : topLevelDepartmentIds(departments)) {
+            List<WeComClient.WecomUser> part = callWithTokenRetry(token -> weComClient.listDepartmentUsers(token, topDeptId));
+            if (part == null) {
+                throw new BusinessException(502, "拉取企微成员失败");
+            }
+            users.addAll(part);
         }
         EmployeeSyncOutcome empOutcome = upsertEmployees(users, deptOutcome.idMap());
         return new PullOutcome(deptOutcome, empOutcome, rosterUserIds(users));
+    }
+
+    // 企微 API 调用兜底：token 失效类错误（40014/42001/60020，如可信IP配置变更致旧 token 被企微作废）时
+    // 作废缓存重取 token 重试一次，其他错误原样抛出
+    private <T> T callWithTokenRetry(Function<String, T> api) {
+        try {
+            return api.apply(requireToken());
+        } catch (WeComApiException e) {
+            if (!WeComErrcodeHints.isTokenInvalid(e.getErrcode())) {
+                throw e;
+            }
+            weComTokenService.invalidate();
+            return api.apply(requireToken());
+        }
+    }
+
+    // 取 token；null 仅在获取失败时出现（配置缺失已在门控拦截，获取异常由 client 抛出），兜底校验
+    private String requireToken() {
+        String token = weComTokenService.accessToken();
+        if (token == null) {
+            throw new BusinessException(502, "获取企微 access_token 失败");
+        }
+        return token;
+    }
+
+    // 顶层部门 ID 集合：parentId 不在本次部门名单内的部门（含 parentid=0 的根部门）
+    private List<Long> topLevelDepartmentIds(List<WeComClient.WecomDepartment> departments) {
+        Set<Long> ids = new HashSet<>();
+        for (WeComClient.WecomDepartment dept : departments) {
+            ids.add(dept.id());
+        }
+        List<Long> topLevel = new ArrayList<>();
+        for (WeComClient.WecomDepartment dept : departments) {
+            if (!ids.contains(dept.parentId())) {
+                topLevel.add(dept.id());
+            }
+        }
+        return topLevel;
     }
 
     // 不在企微名单内的在职员工（含 wecom_user_id 的同步入库员工）自动置 inactive

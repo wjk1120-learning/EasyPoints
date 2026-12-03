@@ -1381,7 +1381,7 @@ GET /miniapp/messages?unreadOnly={unreadOnly}&page={page}&pageSize={pageSize}
 | ---------- | ------- | -------------------------- |
 | id         | Long    | 消息 ID                    |
 | type       | String  | 消息类型（见附录）         |
-| status     | String  | pending/processing/mock_sent/failed |
+| status     | String  | pending/processing/sent/failed |
 | statusText | String  | 待发送/发送中/已发送/发送失败 |
 | isRead     | boolean | 是否已读                   |
 | readAt     | String  | 已读时间                   |
@@ -1403,7 +1403,9 @@ GET /admin/outbox?status={status}&type={type}&employeeId={employeeId}&page=...  
 GET /admin/outbox/meta
 ```
 
-meta：`{"types":[{type,count}...],"config":{processingTimeoutSec,maxRetries,batchSize}}`。
+meta：`{"types":[{type,count}...],"config":{processingTimeoutSec,transientMaxRetries,backoffMinutes,throttleMs,batchSize},"failed":N}`（failed=当前发送失败待人工处理的总数，重试成功后消失；瞬时类失败按 backoffMinutes 指数退避 1min→2h，确定性类如 81013 一次即停；消息对象含 nextRetryAt 下次重试时间）。
+
+消息对象含 `failReason`（最近一次派发失败原因：`errcode=<code> <errmsg>（<人话提示>）`；派发成功或人工重试后清空）。状态枚举：`pending/processing/sent/failed`。
 
 ### 10.6 / 10.7 人工重试
 
@@ -1411,6 +1413,8 @@ meta：`{"types":[{type,count}...],"config":{processingTimeoutSec,maxRetries,bat
 POST /admin/outbox/{id}/retry          单条（辖内）→ 更新后的消息对象
 POST /admin/outbox/retry-failed        批量 → {"count":N}
 ```
+
+> 重试即重新开始一轮投递：`retry_count` 归零、`failReason` 清空（否则达到重试上限的消息置回 pending 后仍不会被 worker 认领）。
 
 ---
 
@@ -1424,9 +1428,11 @@ POST /admin/wecom/sync-contacts
 
 无请求体。后端主动拉企微通讯录（部门树→成员详情）→ 部门/员工 upsert → **离职/移出可见范围自动置 inactive**（历史流水保留；回归名单自动重新激活）→ 计数报告。Redis 互斥锁防重入；写日志 `wecom.contacts_synced`。
 
+成员拉取起点为**应用可见范围内的顶层部门**（父部门不在可见范围返回名单内的部门）：可见范围=整个公司时即根部门（行为同旧版），仅勾选部分部门时从各顶层部门分别拉取子树后合并；同步范围随企微后台可见范围配置自动跟随。名单拉取结果为 0 人时视为可见范围配置异常，返回 502 并**拒绝执行停用逻辑**。
+
 **响应 `data`：`{ "created": 2, "updated": 13, "disabled": 1, "total": 15 }`**（total=企微名单总人数）
 
-**错误场景**：同步进行中 400 `同步进行中，请稍候`；凭据未配置 503 `企微凭据未配置，无法拉取通讯录`；拉取失败 502 `获取企微 access_token 失败` / `拉取企微部门失败` / `拉取企微成员失败`。
+**错误场景**：同步进行中 400 `同步进行中，请稍候`；凭据未配置 503 `企微凭据未配置，无法拉取通讯录`；拉取失败 502 `获取企微 access_token 失败` / `拉取企微部门失败` / `拉取企微成员失败` / `拉取到 0 名成员，疑似可见范围配置异常，已拒绝同步`。
 
 ---
 
@@ -1438,7 +1444,7 @@ POST /admin/wecom/sync-contacts
 POST /admin/wecom/pull-contacts
 ```
 
-拉取 upsert 但**不自动置 inactive** → `{"departmentsCreated":1,"departmentsUpdated":0,"employeesCreated":2,"employeesUpdated":13}`。
+拉取 upsert 但**不自动置 inactive** → `{"departmentsCreated":1,"departmentsUpdated":0,"employeesCreated":2,"employeesUpdated":13}`。成员拉取起点同 10.8：应用可见范围内的顶层部门。
 
 ---
 

@@ -14,7 +14,7 @@ public final class MessageFormatter {
 
     private MessageFormatter() {}
 
-    // 富化消息行（statusText/中文映射 + 按类型派生标题摘要 + payload.voteId 深链提取）
+    // 富化消息行（statusText/中文映射 + 按类型派生标题摘要 + payload 深链 ID 提取）
     public static MessageVo format(MessageOutboxEntity entity) {
         MessageVo vo = new MessageVo();
         vo.setId(entity.getId());
@@ -25,22 +25,31 @@ public final class MessageFormatter {
         vo.setReadAt(entity.getReadAt());
         vo.setCreatedAt(entity.getCreatedAt());
         vo.setUpdatedAt(entity.getUpdatedAt());
-        vo.setVoteId(extractId(entity, "voteId"));
-        vo.setGiftId(extractId(entity, "giftId"));
-        vo.setTaskId(extractId(entity, "taskId"));
+        Map<String, Object> payload = readPayloadSafely(entity);
+        vo.setVoteId(numericId(payload, "voteId"));
+        vo.setGiftId(numericId(payload, "giftId"));
+        vo.setTaskId(numericId(payload, "taskId"));
+        vo.setPointRecordId(numericId(payload, "pointRecordId"));
+        vo.setOrderId(numericId(payload, "orderId"));
+        vo.setClaimId(numericId(payload, "claimId"));
+        vo.setApplicationId(numericId(payload, "applicationId"));
+        vo.setRuleId(numericId(payload, "ruleId"));
         fillTitleAndSummary(vo, entity);
         return vo;
     }
 
-    // 深链 ID 提取（payload 含数值 ID 时带出，如 voteId/giftId/taskId；解析失败静默为 null）
-    private static Long extractId(MessageOutboxEntity entity, String key) {
+    // payload 解析（失败静默为空 Map：深链 ID 提取不因脏 payload 阻断消息展示）
+    private static Map<String, Object> readPayloadSafely(MessageOutboxEntity entity) {
         try {
-            Map<String, Object> payload = JsonUtil.readMap(entity.getPayload());
-            Object value = payload.get(key);
-            return value instanceof Number number ? number.longValue() : null;
+            return JsonUtil.readMap(entity.getPayload());
         } catch (Exception e) {
-            return null;
+            return Map.of();
         }
+    }
+
+    // 取可空数值 ID（payload 含数值时带出为深链字段，缺省/非数值为 null）
+    private static Long numericId(Map<String, Object> payload, String key) {
+        return payload.get(key) instanceof Number number ? number.longValue() : null;
     }
 
     // 按类型派生标题与摘要（payload 字段缺失时跳过对应段）
@@ -94,6 +103,15 @@ public final class MessageFormatter {
                 vo.setSummary(join(text(payload, "employeeName") + " 兑换了礼品：" + text(payload, "giftName"),
                         "消耗 " + (int) number(payload, "pointsCost") + " 积分"));
             }
+            case "rule_update" -> {
+                vo.setTitle("规则更新通知");
+                // Map.of 派生的映射不接受 null key 查询：action 缺省先归一空串再查映射
+                String action = text(payload, "action");
+                String actionText = MessageTextMappings.RULE_ACTION.getOrDefault(action == null ? "" : action, "更新");
+                vo.setSummary("规则：" + text(payload, "title")
+                        + "（第 " + text(payload, "version") + " 版）已" + actionText
+                        + "，请查看最新内容");
+            }
             default -> {
                 // 未知类型：标题退化为类型码，摘要退化为原文
                 vo.setTitle(entity.getType());
@@ -102,7 +120,7 @@ public final class MessageFormatter {
         }
     }
 
-    // 积分变动摘要：±N 分，实时余额 X，实际余额 Y，备注：r（无余额时"余额待更新"，无备注省略备注段）
+    // 积分变动摘要：±N 分，实际余额 X，累计余额 Y，备注：r（无余额时"余额待更新"，无备注省略备注段）
     private static String pointChangedSummary(Map<String, Object> payload) {
         int delta = (int) number(payload, "pointsDelta");
         String signed = delta > 0 ? "+" + delta : String.valueOf(delta);
@@ -113,10 +131,10 @@ public final class MessageFormatter {
             sb.append("，余额待更新");
         } else {
             if (balance != null) {
-                sb.append("，实时余额 ").append(balance);
+                sb.append("，实际余额 ").append(balance);
             }
             if (cumulative != null) {
-                sb.append("，实际余额 ").append(cumulative);
+                sb.append("，累计余额 ").append(cumulative);
             }
         }
         String remark = text(payload, "remark");

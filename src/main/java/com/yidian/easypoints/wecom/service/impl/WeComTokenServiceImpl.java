@@ -69,6 +69,12 @@ public class WeComTokenServiceImpl implements WeComTokenService {
         }
     }
 
+    // 作废缓存的 token（下次 accessToken() 重新 gettoken；可信IP等配置变更致旧 token 被企微作废时调用）
+    @Override
+    public void invalidate() {
+        RedisCallUtil.run(redis, () -> redis.delete(CACHE_KEY));
+    }
+
     // 静默等待
     private void sleepQuietly(long millis) {
         try {

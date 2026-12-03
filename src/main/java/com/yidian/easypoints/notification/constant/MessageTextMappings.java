@@ -12,7 +12,7 @@ public final class MessageTextMappings {
     public static final Map<String, String> OUTBOX_STATUS = Map.of(
             "pending", "待发送",
             "processing", "发送中",
-            "mock_sent", "已发送",
+            "sent", "已发送",
             "failed", "发送失败");
 
     // 订单状态中文
@@ -40,4 +40,9 @@ public final class MessageTextMappings {
     public static final Map<String, String> REVIEW_RESULT = Map.of(
             "approved", "通过",
             "rejected", "驳回");
+
+    // 规则更新动作中文（rule_update 消息）
+    public static final Map<String, String> RULE_ACTION = Map.of(
+            "published", "发布",
+            "updated", "更新");
 }

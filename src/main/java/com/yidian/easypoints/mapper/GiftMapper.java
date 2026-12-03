@@ -25,6 +25,9 @@ public interface GiftMapper {
     // 更新礼品封面 URL（封面上传后）
     int updateCoverUrl(@Param("id") Long id, @Param("coverImageUrl") String coverImageUrl);
 
+    // 按主键删除礼品（物理删除；仅零订单礼品允许，引用检查在 service 层锁行后进行）
+    int deleteById(@Param("id") Long id);
+
     // 按主键查询礼品
     GiftEntity selectById(@Param("id") Long id);
 
