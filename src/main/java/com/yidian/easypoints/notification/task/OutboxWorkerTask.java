@@ -1,5 +1,6 @@
 package com.yidian.easypoints.notification.task;
 
+import com.yidian.easypoints.auth.filter.RequestTraceFilter;
 import com.yidian.easypoints.common.service.RedisLockService;
 import com.yidian.easypoints.common.util.JsonUtil;
 import com.yidian.easypoints.mapper.OperationLogMapper;
@@ -8,6 +9,7 @@ import com.yidian.easypoints.notification.service.OutboxService;
 import com.yidian.easypoints.system.pojo.entity.OperationLogEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -32,12 +34,14 @@ public class OutboxWorkerTask {
 
     private final OutboxProperties props;
 
-    // 派发一轮（fixedDelay=配置间隔，上一轮结束后起算）
+    // 派发一轮（fixedDelay=配置间隔，上一轮结束后起算；MDC 绑定任务标识，JSON 顶层 task 字段，finally 清理防线程池串号）
     @Scheduled(fixedDelayString = "${easypoints.outbox.interval-ms:5000}")
     public void dispatchRound() {
+        MDC.put(RequestTraceFilter.MDC_TASK, "outbox派发");
         RedisLockService.LockResult lock = redisLockService.tryLock(LOCK_KEY, lockTtlSeconds());
         if (lock == RedisLockService.LockResult.CONFLICT) {
             // 他实例持有锁：本实例跳过本轮
+            MDC.remove(RequestTraceFilter.MDC_TASK);
             return;
         }
         // DEGRADED（Redis 故障）时继续：原子认领本身防重复派发
@@ -59,6 +63,7 @@ public class OutboxWorkerTask {
             if (lock == RedisLockService.LockResult.ACQUIRED) {
                 redisLockService.unlock(LOCK_KEY);
             }
+            MDC.remove(RequestTraceFilter.MDC_TASK);
         }
     }
 

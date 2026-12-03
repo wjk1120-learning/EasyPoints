@@ -5,6 +5,7 @@ import com.yidian.easypoints.auth.interceptor.CurrentAdminArgumentResolver;
 import com.yidian.easypoints.auth.interceptor.CurrentEmployeeArgumentResolver;
 import com.yidian.easypoints.auth.interceptor.EmployeeAuthInterceptor;
 import com.yidian.easypoints.common.config.CorsProperties;
+import com.yidian.easypoints.common.interceptor.AccessLogInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -31,9 +32,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final CorsProperties corsProperties;
 
-    // 注册拦截器（排除各端 login/refresh；OPTIONS 预检在拦截器内部放行）
+    private final AccessLogInterceptor accessLogInterceptor;
+
+    // 注册拦截器（访问日志最先：鉴权拒绝路径同样输出访问日志；排除各端 login/refresh；OPTIONS 预检在拦截器内部放行）
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(accessLogInterceptor)
+                .addPathPatterns("/admin/**", "/miniapp/**");
         registry.addInterceptor(adminAuthInterceptor)
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns("/admin/auth/login", "/admin/auth/refresh");

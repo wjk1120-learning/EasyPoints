@@ -26,6 +26,9 @@ public class RequestTraceFilter extends OncePerRequestFilter {
 
     public static final String MDC_USER_ID = "userId";
 
+    // 后台定时任务的 MDC 标识 key（@Scheduled 入口绑定/finally 清理，JSON 顶层 task 字段）
+    public static final String MDC_TASK = "task";
+
     // 网关透传请求 ID 的请求头名（缺省自动生成）
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
 
