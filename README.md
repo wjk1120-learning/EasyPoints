@@ -81,7 +81,7 @@ docker compose up -d --build
 
 - **凭据口径**：真实值一律放 `.env`（gitignore 拦截，绝不提交）；compose 中无任何密码默认值。
 - **对外端口**：`API_PORT`（默认 3000）直连发布；容器内监听同端口，healthcheck 随之生效。
-- **数据持久化**：`uploads-data` 命名卷（上传文件）；**日志同路径挂载宿主机磁盘**——`.env` 的 `LOGGING_FILE_PATH` 指定目录（默认 `/var/log/easy-points`），**容器内写入路径=宿主机查看路径**。部署前置（目录缺失启动即失败）：`mkdir -p "$LOGGING_FILE_PATH" && chown -R 1001:1001 "$LOGGING_FILE_PATH"`。
+- **数据持久化**：**上传与日志均同路径挂载宿主机磁盘**——`.env` 的 `UPLOAD_FILE_PATH`（礼品封面/佐证图，默认 `/var/data/easy-points/uploads`）与 `LOGGING_FILE_PATH`（JSON 日志，默认 `/var/log/easy-points`），**容器内写入路径=宿主机查看路径**。部署前置（目录缺失启动/上传报错）：`mkdir -p "$UPLOAD_FILE_PATH" "$LOGGING_FILE_PATH" && chown -R 1001:1001 "$UPLOAD_FILE_PATH" "$LOGGING_FILE_PATH"`。
 - **日志双通道**：`docker compose logs -f`（人读格式，快速排障）+ 宿主机 `LOGGING_FILE_PATH` 目录（**JSON 行**：`easy-points.log` 全量 / `easy-points-error.log` 仅 ERROR，SLS/ELK 免解析采集；按天+100MB 滚动 gzip，保留 30 天，全量 2GB/错误 1GB 封顶）。排障入口顺序：error 文件看异常 → 按 `traceId` 在全量文件搜同链路 → 耗时看"请求完成"行。
 - **Redis 依赖**：鉴权即时撤销/幂等锁/企微 token 缓存/outbox 派发互斥依赖 Redis，建议服务器 Redis 常驻；短时故障应用可降级运行（鉴权 fail-open），但企微消息派发会暂停。
 - 健康检查：`docker compose ps` 看 app 容器状态（探活 `/health`，MySQL 不可达即 unhealthy）。

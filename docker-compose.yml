@@ -40,14 +40,19 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required, at least 32 bytes}
       # 容器内监听端口；宿主机对外端口在 ports 段左侧调整
       API_PORT: "3000"
-      UPLOAD_DIR: /app/uploads
+      # 上传目录：与 bind mount 两侧同路径一致（同日志 LOGGING_FILE_PATH 模式）
+      UPLOAD_DIR: ${UPLOAD_FILE_PATH:-/var/data/easy-points/uploads}
       ENABLE_OUTBOX_WORKER: "true"
       # 企微免登与消息派发；留空 = mock 链路，上线必填
       WECOM_CORP_ID: ${WECOM_CORP_ID:-}
       WECOM_AGENT_ID: ${WECOM_AGENT_ID:-}
       WECOM_CORP_SECRET: ${WECOM_CORP_SECRET:-}
     volumes:
-      - uploads-data:/app/uploads
+      # 上传文件同路径 bind mount（与日志同模式）：容器内写入路径=宿主机查看路径，
+      # 由 .env 的 UPLOAD_FILE_PATH 单一变量维护两侧一致。
+      # 部署前置（目录缺失上传接口报错）：
+      #   mkdir -p "$UPLOAD_FILE_PATH" && chown -R 1001:1001 "$UPLOAD_FILE_PATH"
+      - ${UPLOAD_FILE_PATH:-/var/data/easy-points/uploads}:${UPLOAD_FILE_PATH:-/var/data/easy-points/uploads}
       # 日志同路径 bind mount（对齐 BZ-Hospital）：容器内写入路径=宿主机查看路径，
       # 由 .env 的 LOGGING_FILE_PATH 单一变量维护两侧一致。
       # 部署前置（目录缺失 RollingFileAppender 建不了文件，启动即失败）：
@@ -68,5 +73,3 @@ services:
     # 堆外/元空间一并封顶（容器内 JVM 按 MaxRAMPercentage=75% 自适应堆，见 Dockerfile）
     mem_limit: 1g
 
-volumes:
-  uploads-data:
