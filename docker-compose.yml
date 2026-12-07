@@ -21,15 +21,18 @@ x-logging: &default-logging
 
 services:
   app:
-    build: .
-    image: easy-points:1.0.0
+    # 镜像二选一（由 .env 的 IMAGE_SOURCE 切换）：
+    #   IMAGE_SOURCE=<ACR镜像地址>  → 拉取已构建镜像（生产部署方式；build 段被忽略）
+    #   IMAGE_SOURCE=easy-points:local → 本地构建（开发机/无 ACR 环境）
+    image: ${IMAGE_SOURCE:-easy-points:local}
+    build: .          # IMAGE_SOURCE 指向 ACR 时不生效（image 已存在则跳过构建），
     restart: unless-stopped
     environment:
-      # 服务器 MySQL 连接（应用专用账号，勿用 root）
+      # 服务器 MySQL 连接（root 直连）
       MYSQL_HOST: ${MYSQL_HOST:?MYSQL_HOST is required}
       MYSQL_PORT: ${MYSQL_PORT:-3306}
       MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
-      MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}
+      MYSQL_USER: root
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       # 服务器 Redis（密码可选；建议启用，outbox 企微消息派发依赖）
       REDIS_HOST: ${REDIS_HOST:?REDIS_HOST is required}
