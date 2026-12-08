@@ -86,8 +86,8 @@ with sync_playwright() as p:
     page.goto(BASE + "/tasks")
     page.wait_for_selector(".el-table__row", timeout=8000)
     table_text = page.locator(".el-table").inner_text()
-    check("任务列表渲染（名称/奖励/有效期/已发布）", "整理客户回访文档" in table_text and "+100" in table_text and "2026-10-31" in table_text and "已发布" in table_text)
-    check("操作按钮齐全（领取记录/编辑/暂缓/删除）", all(b in table_text or page.locator(".el-table__row").first.locator("button").filter(has_text=b).count() > 0 for b in ["领取记录", "编辑", "暂缓", "删除"]))
+    check("任务列表渲染（名称/奖励/有效期/发布中）", "整理客户回访文档" in table_text and "+100" in table_text and "2026-10-31" in table_text and "发布中" in table_text)
+    check("操作按钮齐全（领取记录/编辑/取消/删除）", all(b in table_text or page.locator(".el-table__row").first.locator("button").filter(has_text=b).count() > 0 for b in ["领取记录", "编辑", "取消", "删除"]))
 
     # 进度抽屉
     page.locator(".el-table__row").first.locator("button").filter(has_text="领取记录").click()

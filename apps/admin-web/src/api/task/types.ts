@@ -1,6 +1,6 @@
 /** task 域类型：任务发布与员工任务成果审核（契约见 docs/Easy-Points-API.md 5.5~5.11） */
 
-/** 任务（管理员发布；发布后员工端任务大厅可见；新建默认 unpublished=暂缓） */
+/** 任务（管理员发布；发布后员工端任务大厅可见；新建默认 unpublished=取消状态） */
 export interface Task {
   id: number
   name: string
@@ -11,7 +11,7 @@ export interface Task {
   requirement: string
   /** 截止日 YYYY-MM-DD（映射 validUntil=当日 23:59:59；空串/null=长期有效） */
   deadline: string
-  /** published=已发布 / unpublished=暂缓（暂缓对用户端隐藏，记录保留）；deleted 为内部软删值 */
+  /** published=发布中 / unpublished=取消中（取消发布对用户端隐藏，记录保留）；deleted 为内部软删值 */
   status: "published" | "unpublished" | string
   /** 领取人数上限（v4.5：null=不限；先到先得，审核驳回释放名额） */
   maxClaimers?: number | null
@@ -21,14 +21,14 @@ export interface Task {
   updatedAt?: string
 }
 
-/** 新增/编辑任务参数（5.6/5.7：deadline 由页面必填；status 缺省时后端默认暂缓，编辑时后端忽略该字段） */
+/** 新增/编辑任务参数（5.6/5.7：deadline 由页面必填；status 缺省时后端默认取消状态，编辑时后端忽略该字段） */
 export interface TaskPayload {
   name: string
   description: string
   rewardPoints: number
   deadline: string
   requirement: string
-  /** published=立即发布 / unpublished=暂缓（5.6 可选入参；缺省由后端默认 unpublished） */
+  /** published=立即发布 / unpublished=取消（5.6 可选入参；缺省由后端默认 unpublished） */
   status?: string
   /** 可领取部门 ID 列表（v4.5：空数组/不传=全员可领取；编辑为整体替换语义，必须随表单提交，漏传会清空范围） */
   departmentIds?: number[]

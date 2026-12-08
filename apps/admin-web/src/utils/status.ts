@@ -37,16 +37,16 @@ export const APPEAL_STATUS_MAP: Record<string, StatusMeta> = {
   hr_approved: { text: "审核通过", tag: "success" },
 }
 
-/** 礼品上下架状态 */
+/** 礼品上下架状态（2026-12-08 配色对齐操作按钮：上架=primary 蓝、下架=info 灰；文案=状态描述「上架中/下架中」，操作按钮才是动作动词） */
 export const GIFT_STATUS_MAP: Record<string, StatusMeta> = {
-  active: { text: "上架", tag: "success" },
-  inactive: { text: "下架", tag: "info" },
+  active: { text: "上架中", tag: "primary" },
+  inactive: { text: "下架中", tag: "info" },
 }
 
-/** 任务发布状态（已发布 / 暂缓） */
+/** 任务发布状态（2026-12-08 口径：状态描述带「中」=发布中/取消中，标签色对齐操作按钮：发布=primary 蓝、取消=info 灰；操作按钮为动作动词 发布/取消） */
 export const TASK_STATUS_MAP: Record<string, StatusMeta> = {
-  published: { text: "已发布", tag: "success" },
-  unpublished: { text: "暂缓", tag: "info" },
+  published: { text: "发布中", tag: "primary" },
+  unpublished: { text: "取消中", tag: "info" },
 }
 
 /** 员工任务记录状态（PRD 4.3：领取→进行中→提交→待审核→通过/驳回） */

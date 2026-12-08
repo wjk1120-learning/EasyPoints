@@ -17,7 +17,7 @@ import {
 import type { Gift } from "../api/mall/types";
 import { orders as fetchOrders } from "../api/order/order";
 import type { Order } from "../api/order/types";
-import { ORDER_STATUS_MAP, statusMeta } from "../utils/status";
+import { GIFT_STATUS_MAP, ORDER_STATUS_MAP, statusMeta } from "../utils/status";
 import { formatTimeText } from "../utils/format";
 import { apiErrorMsg } from "../utils/error";
 
@@ -79,12 +79,6 @@ function openEdit(row: Gift) {
   coverImageUrl.value = row.coverImageUrl || "";
   clearPendingCover();
   dialogVisible.value = true;
-}
-
-function formatStatus(value: unknown) {
-  if (value === "active") return "上架";
-  if (value === "inactive") return "下架";
-  return String(value || "");
 }
 
 async function load() {
@@ -318,7 +312,7 @@ onMounted(load);
         <el-table-column prop="stock" label="库存" width="100" />
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'active' ? 'success' : 'warning'">{{ formatStatus(row.status) }}</el-tag>
+            <el-tag :type="statusMeta(GIFT_STATUS_MAP, row.status).tag">{{ statusMeta(GIFT_STATUS_MAP, row.status).text }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="limitPerUser" label="限购" width="100">
@@ -327,13 +321,14 @@ onMounted(load);
         <el-table-column label="创建时间" width="180">
           <template #default="{ row }">{{ row.createdAt ? formatTimeText(row.createdAt) : "—" }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="460" fixed="right">
+        <el-table-column label="操作" width="360" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button size="small" @click="adjustStock(row)">调库存</el-button>
+            <!-- 视觉定稿（2026-12-08）：状态动作提前+镂空（上架=蓝/下架=灰/删除=红），维护查看类纯文字降噪 -->
             <el-button v-if="row.status !== 'active'" size="small" type="primary" plain @click="publish(row)">上架</el-button>
             <el-button v-else size="small" type="info" plain @click="unpublish(row)">下架</el-button>
-            <el-button size="small" @click="openRecords(row)">兑换记录</el-button>
+            <el-button size="small" text @click="openEdit(row)">编辑</el-button>
+            <el-button size="small" text @click="adjustStock(row)">调库存</el-button>
+            <el-button size="small" text @click="openRecords(row)">兑换记录</el-button>
             <el-button size="small" type="danger" plain @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>

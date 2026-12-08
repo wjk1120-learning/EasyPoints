@@ -28,6 +28,10 @@ const claimableCount = computed(() => rows.value.filter((task) => isClaimable(ta
 const sortedRows = computed(() => {
   const list = [...rows.value]
   list.sort((a, b) => {
+    // 可领取的任务排最前（2026-12-08 口径）；名单外/满员等不可领任务沉底，组内沿用奖励排序
+    const ca = isClaimable(a) ? 0 : 1
+    const cb = isClaimable(b) ? 0 : 1
+    if (ca !== cb) return ca - cb
     const pa = Number(a.rewardPoints ?? a.points ?? 0)
     const pb = Number(b.rewardPoints ?? b.points ?? 0)
     return sortByReward.value ? pb - pa : pa - pb

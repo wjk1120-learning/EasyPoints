@@ -169,5 +169,15 @@ describe("任务大厅（契约 5.1~5.2b / PRD 4.3）", () => {
     const wrapper = await mountTasks();
     expect(wrapper.findAll(".task-button")).toHaveLength(0);
   });
+  it("排序：可领取任务置顶，不可领取（locked）按奖励垫底", async () => {
+    vi.mocked(fetchTasks).mockResolvedValue({ data: [
+      { id: 1, name: "满员高分", status: "locked", statusText: "名额已满", claimable: false, claimDisabledReason: "full", rewardPoints: 100 },
+      { id: 2, name: "可领取低分", status: "open", claimable: true, rewardPoints: 10 },
+      { id: 3, name: "可领取高分", status: "open", claimable: true, rewardPoints: 50 }
+    ], meta: { total: 3, page: 1, pageSize: 50 } } as never);
+    const wrapper = await mountTasks();
+    const titles = wrapper.findAll(".task-title").map((t) => t.text());
+    expect(titles).toEqual(["可领取高分", "可领取低分", "满员高分"]);
+  });
 
 });

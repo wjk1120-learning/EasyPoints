@@ -33,7 +33,7 @@ describe("契约：任务列表与 CRUD（文档 5.5~5.9）", () => {
     expect(httpCalls[0].body).toMatchObject({ name: "整理客户回访文档", rewardPoints: 100, deadline: "2026-10-31" });
   });
 
-  it("新建任务：status 可选入参透传（缺省暂缓由后端默认，编辑时后端忽略）", async () => {
+  it("新建任务：status 可选入参透传（缺省取消状态由后端默认，编辑时后端忽略）", async () => {
     setResponse(baseResult(TASKS_FIXTURE[0]));
 
     await createTask({ name: "立即发布任务", description: "", rewardPoints: 50, deadline: "2026-10-31", requirement: "输出文档", status: "published" });
@@ -48,7 +48,7 @@ describe("契约：任务列表与 CRUD（文档 5.5~5.9）", () => {
     expect(httpCalls[0].url).toBe("/admin/tasks/3");
   });
 
-  it("发布/暂缓/删除：POST 专用动作路由", async () => {
+  it("发布/取消/删除：POST 专用动作路由", async () => {
     setResponse(baseResult(TASKS_FIXTURE[0]));
     await publishTask(3);
     expect(httpCalls[0].url).toBe("/admin/tasks/3/publish");

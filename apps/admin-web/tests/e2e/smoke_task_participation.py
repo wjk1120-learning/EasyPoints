@@ -5,7 +5,7 @@
 编辑经详情接口回显（GET /admin/tasks/{id}）→ 清空人数上限保存（PUT body）→ 软删除清理。
 
 前置：admin-web dev server（5173）与后端（3000）已启动；管理员账号密码正确
-（ADMIN_PASSWORD 环境变量可覆盖，默认 Szed2026）。任务保持暂缓状态，不触发全员广播。
+（ADMIN_PASSWORD 环境变量可覆盖，默认 Szed2026）。任务保持取消状态，不触发全员广播。
 """
 import os
 import sys
@@ -106,7 +106,7 @@ with sync_playwright() as p:
     check("PUT departmentIds 保持不丢", sorted(put_body.get("departmentIds") or []) == dept_ids, str(put_body))
     page.wait_for_timeout(1200)
 
-    # 清理：软删除冒烟任务（保持暂缓状态全程未触发广播）
+    # 清理：软删除冒烟任务（保持取消状态全程未触发广播）
     row = page.locator(".el-table__row").filter(has_text=TASK_NAME).first
     row.locator("button").filter(has_text="删除").click()
     page.wait_for_selector(".el-message-box", timeout=5000)

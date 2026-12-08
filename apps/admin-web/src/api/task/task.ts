@@ -36,7 +36,7 @@ export function taskDetail(id: number | string): Promise<AdminTaskDetail> {
   return get<AdminTaskDetail>(TaskApi.Task(id))
 }
 
-/** 新增任务（5.6：默认暂缓，需手动发布） */
+/** 新增任务（5.6：默认取消状态，需手动发布） */
 export function createTask(payload: TaskPayload): Promise<Task> {
   return post<Task>(TaskApi.List, payload)
 }
@@ -51,7 +51,7 @@ export function publishTask(id: number | string): Promise<Task> {
   return post<Task>(TaskApi.Publish(id))
 }
 
-/** 暂缓（5.8）：用户端隐藏，进行中记录保留 */
+/** 取消（5.8）：用户端隐藏，进行中记录保留 */
 export function unpublishTask(id: number | string): Promise<Task> {
   return post<Task>(TaskApi.Unpublish(id))
 }

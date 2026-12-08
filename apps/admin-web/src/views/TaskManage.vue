@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 任务管理（PRD 5.5）：任务发布、编辑、发布/暂缓切换、删除、进度查看。
+ * 任务管理（PRD 5.5）：任务发布、编辑、发布/取消切换、删除、进度查看。
  * 任务成果的审核动作统一在「审核中心 → 任务审核」处理（PRD 5.2 单一审核入口）。
  */
 import { computed, onMounted, reactive, ref } from "vue";
@@ -157,7 +157,7 @@ async function save() {
       ElMessage.success(
         form.status === "published"
           ? "任务已创建并发布，员工端任务大厅可见"
-          : "任务已创建（暂缓发布，发布后员工端可见）"
+          : "任务已创建（取消中，发布后员工端可见）"
       );
     }
     dialog.visible = false;
@@ -175,8 +175,8 @@ async function toggleStatus(row: Task) {
     await ElMessageBox.confirm(
       publishing
         ? `确认发布「${row.name}」？发布后员工端任务大厅可见。`
-        : `确认暂缓「${row.name}」？暂缓后员工端隐藏，进行中记录保留。`,
-      publishing ? "发布任务" : "暂缓任务",
+        : `确认取消发布「${row.name}」？取消发布后员工端隐藏，进行中记录保留。`,
+      publishing ? "发布任务" : "取消发布",
       { type: "warning", confirmButtonText: "确认", cancelButtonText: "取消" }
     );
   } catch {
@@ -187,7 +187,7 @@ async function toggleStatus(row: Task) {
   try {
     if (publishing) await publishTask(row.id);
     else await unpublishTask(row.id);
-    ElMessage.success(publishing ? "已发布" : "已暂缓");
+    ElMessage.success(publishing ? "已发布" : "已取消发布");
     await load();
   } catch (error) {
     ElMessage.error(apiErrorMsg(error, "操作失败"));
@@ -283,7 +283,7 @@ onMounted(load);
               :loading="actingId === row.id"
               @click="toggleStatus(row)"
             >发布</el-button>
-            <el-button v-else size="small" type="info" plain :loading="actingId === row.id" @click="toggleStatus(row)">暂缓</el-button>
+            <el-button v-else size="small" type="info" plain :loading="actingId === row.id" @click="toggleStatus(row)">取消</el-button>
             <el-button size="small" type="danger" plain :disabled="actingId === row.id" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -354,7 +354,7 @@ onMounted(load);
       </el-form-item>
       <el-form-item v-if="!dialog.editId" label="发布状态">
         <el-radio-group v-model="form.status">
-          <el-radio-button value="unpublished">暂缓</el-radio-button>
+          <el-radio-button value="unpublished">取消</el-radio-button>
           <el-radio-button value="published">发布</el-radio-button>
         </el-radio-group>
       </el-form-item>

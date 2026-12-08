@@ -10,7 +10,7 @@ import type { EmployeeTask, Task } from "../../src/api/task/task";
 import { ADMIN_TASK_DETAIL_FIXTURE, TASK_RECORDS_FIXTURE, TASKS_FIXTURE } from "../fixtures/task";
 
 /**
- * L3 组件测试：任务管理页（CRUD/发布暂缓/删除/进度抽屉）与任务成果审核面板。
+ * L3 组件测试：任务管理页（CRUD/发布取消/删除/进度抽屉）与任务成果审核面板。
  */
 
 vi.mock("../../src/api/task/task", () => ({
@@ -64,20 +64,20 @@ function mountPage(component: typeof TaskManage | typeof TaskReviewPanel) {
 }
 
 describe("任务管理页", () => {
-  it("加载任务列表：发布/暂缓标签与操作按钮齐全", async () => {
+  it("加载任务列表：发布/取消标签与操作按钮齐全", async () => {
     const wrapper = mountPage(TaskManage);
     await flushPromises();
 
     const text = wrapper.find(".el-table").text();
     expect(text).toContain("整理客户回访文档");
-    expect(text).toContain("已发布");
-    expect(text).toContain("暂缓");
+    expect(text).toContain("发布中");
+    expect(text).toContain("取消中");
 
     const publishedRow = wrapper.findAll(".el-table__row").find((r) => r.text().includes("整理客户回访文档"))!;
-    expect(publishedRow.findAll("button").map((b) => b.text())).toEqual(expect.arrayContaining(["领取记录", "编辑", "暂缓", "删除"]));
+    expect(publishedRow.findAll("button").map((b) => b.text())).toEqual(expect.arrayContaining(["领取记录", "编辑", "取消", "删除"]));
   });
 
-  it("新建任务：校验必填后 POST，成功提示默认暂缓", async () => {
+  it("新建任务：校验必填后 POST，成功提示默认取消状态", async () => {
     mockedCreate.mockResolvedValue(fixtureTasks()[0]);
     const wrapper = mountPage(TaskManage);
     await flushPromises();

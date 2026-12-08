@@ -18,7 +18,7 @@ export const TASKS_FIXTURE = [
   },
   {
     id: 4,
-    name: "官网内容校对（暂缓）",
+    name: "官网内容校对（取消）",
     description: "校对官网新版本文案",
     rewardPoints: 50,
     requirement: "标记错别字并截图",
