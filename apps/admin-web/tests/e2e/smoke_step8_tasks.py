@@ -86,11 +86,11 @@ with sync_playwright() as p:
     page.goto(BASE + "/tasks")
     page.wait_for_selector(".el-table__row", timeout=8000)
     table_text = page.locator(".el-table").inner_text()
-    check("任务列表渲染（名称/奖励/有效期/上架中）", "整理客户回访文档" in table_text and "+100" in table_text and "2026-10-31" in table_text and "上架中" in table_text)
-    check("操作按钮齐全（记录/编辑/下架/删除）", all(b in table_text or page.locator(".el-table__row").first.locator("button").filter(has_text=b).count() > 0 for b in ["记录", "编辑", "下架", "删除"]))
+    check("任务列表渲染（名称/奖励/有效期/已发布）", "整理客户回访文档" in table_text and "+100" in table_text and "2026-10-31" in table_text and "已发布" in table_text)
+    check("操作按钮齐全（领取记录/编辑/暂缓/删除）", all(b in table_text or page.locator(".el-table__row").first.locator("button").filter(has_text=b).count() > 0 for b in ["领取记录", "编辑", "暂缓", "删除"]))
 
     # 进度抽屉
-    page.locator(".el-table__row").first.locator("button").filter(has_text="记录").click()
+    page.locator(".el-table__row").first.locator("button").filter(has_text="领取记录").click()
     page.wait_for_timeout(1000)
     drawer_text = page.locator(".el-drawer").inner_text() if page.locator(".el-drawer").count() else ""
     check("进度抽屉渲染成果记录", "张三" in drawer_text and "文档已发送至部门邮箱" in drawer_text, drawer_text[:80])

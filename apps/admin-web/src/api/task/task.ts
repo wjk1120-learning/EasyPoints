@@ -1,5 +1,6 @@
 import type { Paged } from "../types"
 import type {
+  AdminTaskDetail,
   EmployeeTask,
   Task,
   TaskPayload,
@@ -23,14 +24,19 @@ export const TaskRecordApi = {
   RecordsXlsx: "/admin/task-records.xlsx",
 } as const
 
-export type { Task, TaskPayload, EmployeeTask, TaskRecordQuery, TaskRecordReviewPayload } from "./types"
+export type { AdminTaskDetail, Task, TaskPayload, EmployeeTask, TaskRecordQuery, TaskRecordReviewPayload } from "./types"
 
 /** 分页任务列表（5.5：创建倒序；status 传 published/unpublished，缺省过滤已删除） */
 export function tasksPaged(params: { page?: number; pageSize?: number; status?: string } = {}): Promise<Paged<Task>> {
   return get<Paged<Task>>(TaskApi.List, { ...params })
 }
 
-/** 新增任务（5.6：默认已下架，需手动上架） */
+/** 任务详情（5.5b/v4.5：Task 行 + departmentIds/departmentNames 范围回显；编辑弹窗回显专用，列表行不含范围） */
+export function taskDetail(id: number | string): Promise<AdminTaskDetail> {
+  return get<AdminTaskDetail>(TaskApi.Task(id))
+}
+
+/** 新增任务（5.6：默认暂缓，需手动发布） */
 export function createTask(payload: TaskPayload): Promise<Task> {
   return post<Task>(TaskApi.List, payload)
 }
@@ -40,12 +46,12 @@ export function updateTask(id: number | string, payload: TaskPayload): Promise<T
   return put<Task>(TaskApi.Task(id), payload)
 }
 
-/** 上架（5.8）：员工端任务大厅可见 */
+/** 发布（5.8）：员工端任务大厅可见 */
 export function publishTask(id: number | string): Promise<Task> {
   return post<Task>(TaskApi.Publish(id))
 }
 
-/** 下架（5.8）：用户端隐藏，进行中记录保留 */
+/** 暂缓（5.8）：用户端隐藏，进行中记录保留 */
 export function unpublishTask(id: number | string): Promise<Task> {
   return post<Task>(TaskApi.Unpublish(id))
 }

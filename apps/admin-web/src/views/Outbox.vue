@@ -14,15 +14,18 @@ import type { Employee } from "../api/employee/types";
 import { formatTimeText, cleanWecomFailReason } from "../utils/format";
 import { apiErrorMsg } from "../utils/error";
 
-/** 消息类型中文（与后端 schema chk_outbox_type 枚举一致） */
+/** 消息类型中文（与后端 schema chk_outbox_type 枚举一致；v4.4 广播 gift_published/task_published/order_approved） */
 const TYPE_TEXT: Record<string, string> = {
   point_changed: "积分变动",
   order_status: "订单状态",
+  gift_published: "礼品上架",
   appeal_result: "申诉结果",
   task_review: "任务审核",
+  task_published: "任务发布",
   application_review: "积分申请",
   vote_invitation: "投票邀请",
-  rule_update: "规则更新"
+  rule_update: "规则更新",
+  order_approved: "兑换动态"
 };
 
 /** 状态中文与语义色（sent 绿 / failed 红 / pending 灰 / processing 橙） */

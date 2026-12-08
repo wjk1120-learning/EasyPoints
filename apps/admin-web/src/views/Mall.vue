@@ -331,8 +331,8 @@ onMounted(load);
           <template #default="{ row }">
             <el-button size="small" @click="openEdit(row)">编辑</el-button>
             <el-button size="small" @click="adjustStock(row)">调库存</el-button>
-            <el-button v-if="row.status !== 'active'" size="small" type="success" @click="publish(row)">上架</el-button>
-            <el-button v-else size="small" type="warning" @click="unpublish(row)">下架</el-button>
+            <el-button v-if="row.status !== 'active'" size="small" type="primary" plain @click="publish(row)">上架</el-button>
+            <el-button v-else size="small" type="info" plain @click="unpublish(row)">下架</el-button>
             <el-button size="small" @click="openRecords(row)">兑换记录</el-button>
             <el-button size="small" type="danger" plain @click="remove(row)">删除</el-button>
           </template>

@@ -43,10 +43,10 @@ export const GIFT_STATUS_MAP: Record<string, StatusMeta> = {
   inactive: { text: "下架", tag: "info" },
 }
 
-/** 任务上下架状态 */
+/** 任务发布状态（已发布 / 暂缓） */
 export const TASK_STATUS_MAP: Record<string, StatusMeta> = {
-  published: { text: "上架中", tag: "success" },
-  unpublished: { text: "已下架", tag: "info" },
+  published: { text: "已发布", tag: "success" },
+  unpublished: { text: "暂缓", tag: "info" },
 }
 
 /** 员工任务记录状态（PRD 4.3：领取→进行中→提交→待审核→通过/驳回） */

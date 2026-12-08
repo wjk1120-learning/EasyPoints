@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createTask, deleteTask, publishTask, reviewTaskRecord, taskRecordsPaged, tasksPaged, unpublishTask, updateTask } from "../../src/api/task/task";
+import { createTask, deleteTask, publishTask, reviewTaskRecord, taskDetail, taskRecordsPaged, tasksPaged, unpublishTask, updateTask } from "../../src/api/task/task";
 import { httpCalls, resetHttp, setResponse } from "../helpers/http";
 import { TASK_RECORDS_FIXTURE, TASKS_FIXTURE } from "../fixtures/task";
 import { baseResult } from "../fixtures/rule";
@@ -33,12 +33,12 @@ describe("契约：任务列表与 CRUD（文档 5.5~5.9）", () => {
     expect(httpCalls[0].body).toMatchObject({ name: "整理客户回访文档", rewardPoints: 100, deadline: "2026-10-31" });
   });
 
-  it("新建任务：status 可选入参透传（缺省下架由后端默认，编辑时后端忽略）", async () => {
+  it("新建任务：status 可选入参透传（缺省暂缓由后端默认，编辑时后端忽略）", async () => {
     setResponse(baseResult(TASKS_FIXTURE[0]));
 
-    await createTask({ name: "立即上架任务", description: "", rewardPoints: 50, deadline: "2026-10-31", requirement: "输出文档", status: "published" });
+    await createTask({ name: "立即发布任务", description: "", rewardPoints: 50, deadline: "2026-10-31", requirement: "输出文档", status: "published" });
 
-    expect(httpCalls[0].body).toMatchObject({ name: "立即上架任务", status: "published" });
+    expect(httpCalls[0].body).toMatchObject({ name: "立即发布任务", status: "published" });
   });
 
   it("编辑任务：PUT /admin/tasks/{id}", async () => {
@@ -48,7 +48,7 @@ describe("契约：任务列表与 CRUD（文档 5.5~5.9）", () => {
     expect(httpCalls[0].url).toBe("/admin/tasks/3");
   });
 
-  it("上架/下架/删除：POST 专用动作路由", async () => {
+  it("发布/暂缓/删除：POST 专用动作路由", async () => {
     setResponse(baseResult(TASKS_FIXTURE[0]));
     await publishTask(3);
     expect(httpCalls[0].url).toBe("/admin/tasks/3/publish");
@@ -101,4 +101,21 @@ describe("契约：任务记录与审核（文档 5.10/5.11）", () => {
     setResponse({ code: 0, msg: "该任务当前状态不可审核", data: null }, 400);
     await expect(reviewTaskRecord(87, { status: "approved", remark: "x" })).rejects.toThrow("该任务当前状态不可审核");
   });
+});
+
+it("任务部门范围与限员随新增、编辑请求完整透传（v4.5 全量替换语义）", async () => {
+  setResponse(baseResult(TASKS_FIXTURE[0]));
+  const payload = { name: "定向任务", description: "", rewardPoints: 10, deadline: "2026-12-31", requirement: "完成验收", departmentIds: [4, 10], maxClaimers: 2 };
+  await createTask(payload);
+  expect(httpCalls[0].body).toEqual(payload);
+  await updateTask(3, { ...payload, maxClaimers: null, departmentIds: [] });
+  expect(httpCalls[1].body).toMatchObject({ maxClaimers: null, departmentIds: [] });
+});
+
+it("任务详情 GET /admin/tasks/{id}（5.5b：范围回显 departmentIds/departmentNames/maxClaimers）", async () => {
+  setResponse(baseResult({ ...TASKS_FIXTURE[0], maxClaimers: 2, departmentIds: [4], departmentNames: ["行政部"] }));
+  const detail = await taskDetail(3);
+  expect(httpCalls[0].method).toBe("get");
+  expect(httpCalls[0].url).toBe("/admin/tasks/3");
+  expect(detail).toMatchObject({ id: 3, maxClaimers: 2, departmentIds: [4], departmentNames: ["行政部"] });
 });
