@@ -1,0 +1,29 @@
+# 本地开发覆盖（仅本机使用，不要提交、不要拷到服务器）
+# docker compose 在本目录执行时会自动合并本文件；删除本文件后执行
+# `docker compose up -d` 即恢复成服务器形态（prod、按宿主机路径挂载）。
+#   1) dev profile：放开员工端浏览器直登联调（同旧版 override 的作用）
+#   2) 端口只绑回环：dev 模式允许用请求头冒充身份，不能对外网开放
+#   3) 上传目录与日志沿用原来的数据卷：新 compose 默认按宿主机路径挂载（为 Linux 服务器设计），
+#      本机是 Windows，且原有上传文件都在 easy-points_uploads-data 卷里
+#   4) 企微走 mock 链路（不真实推送）：新后端上架任务/礼品、审核通过订单时会给全体在职员工发广播。
+#      要在本机测真实企微推送时，删掉下面三个 WECOM_ 开头的行再执行 docker compose up -d
+#      （.env 里的真实值保持不动）
+services:
+  app:
+    ports: !override
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      UPLOAD_DIR: /app/uploads
+      WECOM_CORP_ID: ""
+      WECOM_AGENT_ID: ""
+      WECOM_CORP_SECRET: ""
+    volumes: !override
+      - uploads-data:/app/uploads
+      - app-logs:/app/logs
+
+volumes:
+  uploads-data:
+    name: easy-points_uploads-data
+  app-logs:
+    name: easy-points_app-logs
