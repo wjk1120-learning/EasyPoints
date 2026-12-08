@@ -9,7 +9,7 @@ import type { PointRecordItem } from '../../api/points/types'
 import { fetchVotesPaged } from '../../api/vote/vote'
 import { fetchOrders } from '../../api/order/order'
 import { fetchApplications } from '../../api/application/application'
-import { formatPoints, friendlyTime } from '../../utils/format'
+import { friendlyTime } from '../../utils/format'
 import NavBar from '../../components/NavBar.vue'
 import AppTabBar from '../../components/AppTabBar.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -31,7 +31,7 @@ const actualPoints = computed(() => {
 })
 const monthDeltaText = computed(() => {
   const delta = Number(home.value.monthDelta || 0)
-  return `${delta > 0 ? '+' : ''}${formatPoints(delta)}`
+  return `${delta > 0 ? '+' : ''}${delta}`
 })
 
 type Shortcut = {
@@ -216,11 +216,11 @@ function openPoints() {
         <view class="hero-scores">
           <view class="hero-score">
             <text class="hero-label">实际积分</text>
-            <text class="hero-num">{{ formatPoints(availablePoints) }}</text>
+            <text class="hero-num">{{ availablePoints || 0 }}</text>
           </view>
           <view class="hero-score">
             <text class="hero-label">累计积分</text>
-            <text class="hero-num">{{ actualPoints == null ? '—' : formatPoints(actualPoints) }}</text>
+            <text class="hero-num">{{ actualPoints == null ? '—' : actualPoints }}</text>
           </view>
         </view>
       </view>
@@ -270,7 +270,7 @@ function openPoints() {
             <text class="muted">{{ friendlyTime(record.occurredAt || record.createdAt) }}</text>
           </view>
           <text class="recent-amount" :class="Number(record.pointsDelta || 0) > 0 ? 'pos' : 'neg'">
-            {{ Number(record.pointsDelta || 0) > 0 ? '+' : '' }}{{ formatPoints(record.pointsDelta) }}
+            {{ Number(record.pointsDelta || 0) > 0 ? '+' : '' }}{{ record.pointsDelta || 0 }}
           </text>
         </view>
       </view>

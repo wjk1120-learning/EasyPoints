@@ -1,20 +1,8 @@
 /**
  * 展示格式化工具（全端唯一出处，页面禁止再各自定义）。
  * 行为与原各页内联版本等价；friendlyTime 的不可解析兜底统一为截断 16 字符（原 home 页口径）。
+ * 积分展示口径（2026-12-08）：一律原始数字，不加千分位逗号。
  */
-
-/** 积分数字加千分位：1234 -> "1,234"，-1234 -> "-1,234"，空值 -> "0" */
-export function formatPoints(value: unknown): string {
-  const num = Number(value || 0);
-  const abs = String(Math.abs(num)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return num < 0 ? `-${abs}` : abs;
-}
-
-/** 带符号积分：正数加 + 前缀 */
-export function signedPoints(value: unknown): string {
-  const num = Number(value || 0);
-  return `${num > 0 ? "+" : ""}${formatPoints(num)}`;
-}
 
 /** 时间：MM-DD HH:mm（不可解析时原样返回） */
 export function formatTime(value: unknown): string {

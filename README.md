@@ -2,10 +2,10 @@
 
 企业微信生态的员工积分管理系统 monorepo,包含:
 
-| 目录 | 说明 |
-| --- | --- |
-| `apps/admin-web` | PC 管理后台(Vue 3 + Vite + Element Plus),契约见各域 `src/api/*/types.ts` |
-| `apps/miniapp` | 员工端(uni-app,目标编译到企业微信小程序) |
+| 目录               | 说明                                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/admin-web`   | PC 管理后台(Vue 3 + Vite + Element Plus),契约见各域 `src/api/*/types.ts`                                                                                    |
+| `apps/miniapp`     | 员工端(uni-app,目标编译到企业微信小程序)                                                                                                                    |
 | `apps/Easy-Points` | 后端(Spring Boot 4 + MyBatis + MySQL + Redis)。**独立 git 仓库**(嵌套仓库,外层 .gitignore 已忽略),接口/部署说明见其内部 `README.md` 与 `Easy-Points-API.md` |
 
 ## 本地开发

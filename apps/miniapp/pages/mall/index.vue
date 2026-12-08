@@ -6,7 +6,6 @@ import { fetchGifts } from '../../api/mall/mall'
 import type { Gift } from '../../api/mall/types'
 import { createOrder } from '../../api/order/order'
 import { fetchHome } from '../../api/home/home'
-import { formatPoints } from '../../utils/format'
 import NavBar from '../../components/NavBar.vue'
 import AppTabBar from '../../components/AppTabBar.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -82,7 +81,7 @@ function isElectronic(gift: Gift) {
     <view class="card mall-head">
       <view class="mall-balance">
         <text class="mall-balance-label">实际积分</text>
-        <text class="mall-balance-num">{{ formatPoints(balance) }}</text>
+        <text class="mall-balance-num">{{ balance || 0 }}</text>
       </view>
       <text class="mall-orders-link" @tap="openOrders">兑换记录 ›</text>
     </view>
@@ -108,7 +107,7 @@ function isElectronic(gift: Gift) {
           <view class="gift-price-row">
             <view class="gift-price">
               <AppIcon name="coin" :size="28" color="amber" />
-              <text class="gift-points">{{ formatPoints(gift.pointsCost) }}</text>
+              <text class="gift-points">{{ gift.pointsCost || 0 }}</text>
               <text class="gift-unit">积分</text>
             </view>
             <text class="gift-stock">{{ isSoldOut(gift) ? '库存 0' : `剩余 ${gift.stock}` }}</text>
@@ -137,18 +136,18 @@ function isElectronic(gift: Gift) {
         <text v-if="dialog.gift.description" class="dialog-desc">{{ dialog.gift.description }}</text>
         <view class="dialog-row">
           <text class="dialog-label">消耗积分</text>
-          <text class="dialog-cost">{{ formatPoints(dialog.gift.pointsCost) }} 积分</text>
+          <text class="dialog-cost">{{ dialog.gift.pointsCost || 0 }} 积分</text>
         </view>
         <view class="dialog-row">
           <text class="dialog-label">兑换后余额</text>
           <text class="dialog-after" :class="{ neg: !dialog.enough }">
-            {{ dialog.enough ? `${formatPoints(dialog.after)} 积分` : `-${formatPoints(Math.abs(dialog.after))} 积分` }}
+            {{ dialog.enough ? `${dialog.after || 0} 积分` : `-${Math.abs(dialog.after || 0)} 积分` }}
           </text>
         </view>
         <view v-if="dialog.enough" class="dialog-note">确认后进入审核，审核通过后发送至企业微信消息。</view>
         <view v-else class="dialog-warn">
           <AppIcon name="alert-triangle" :size="36" color="amber" />
-          <text>当前实际积分 {{ formatPoints(balance) }}，暂无法兑换该礼品</text>
+          <text>当前实际积分 {{ balance || 0 }}，暂无法兑换该礼品</text>
         </view>
         <view class="dialog-buttons">
           <view class="dialog-cancel" @tap="dialog = null">取消</view>

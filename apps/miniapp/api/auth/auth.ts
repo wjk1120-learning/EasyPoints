@@ -27,12 +27,12 @@ export function clearAuthError(): void {
 }
 
 /**
- * 员工登录（契约 1.4）：dev 直登 wecomUserId（缺省 zhangsan），生产仅企微免登 code（第 4 步接入）。
+ * 员工登录（契约 1.4）：dev 直登 wecomUserId（缺省 WuJinKun；storage 的 wecomUserId 可覆盖切换账号），生产仅企微免登 code（第 4 步接入）。
  * 401 时 request 层自动重登重试一次；登录失败 msg（如「员工不存在」）原样抛给页面。
  */
 export function loginEmployee(payload: LoginPayload = {}): Promise<EmployeeLoginVo> {
   if (loginPromise) return loginPromise;
-  const wecomUserId = String(payload.wecomUserId || uni.getStorageSync("wecomUserId") || "zhangsan").trim();
+  const wecomUserId = String(payload.wecomUserId || uni.getStorageSync("wecomUserId") || "WuJinKun").trim();
   const employeeId = payload.employeeId || "";
   const hadToken = Boolean(uni.getStorageSync("employeeToken"));
   if (!hadToken) uni.removeStorageSync("employeeToken");
@@ -122,7 +122,7 @@ function clearOAuthCodeFromUrl(): void {
  * 1. 有 token 直接复用；
  * 2. URL 带企微 OAuth 回调 code → 生产登录（契约 1.4，后端 code2user/getuserinfo）；
  * 3. 企微内置浏览器（wxwork UA）且配置了 VITE_WECOM_CORPID/VITE_WECOM_AGENTID → 跳 OAuth 静默授权；
- * 4. 其余（本地浏览器联调、未配置）→ dev 直登（默认 zhangsan，调试面板可覆盖）。
+ * 4. 其余（本地浏览器联调、未配置）→ dev 直登（默认 WuJinKun，storage 的 wecomUserId 可覆盖）。
  * App 启动与 request 内核 401 重登统一走这里。授权跳转/code 换令牌进行中时，并发调用
  * 等待同一流程而不是再跳一次授权（修测试机首进反复跳 open.weixin.qq.com 的竞态）。
  */

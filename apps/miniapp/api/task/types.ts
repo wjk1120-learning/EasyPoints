@@ -7,7 +7,7 @@ export interface Task {
   title?: string
   description?: string
   summary?: string
-  /** open/in_progress/pending_review/approved/rejected（个人视角） */
+  /** open/locked/in_progress/pending_review/approved/rejected（个人视角；locked=可见但不可领：范围外或名额已满，v4.5） */
   status?: string
   statusText?: string
   rewardPoints?: number
@@ -16,7 +16,14 @@ export interface Task {
   deadline?: string
   dueAt?: string
   deadlineAt?: string
+  /** 领取人数上限（v4.5：null=不限；scope=all 行带出，mine 行无） */
+  maxClaimers?: number | null
+  /** 有效领取数（v4.5：占用口径=状态≠rejected，驳回释放名额；scope=all 行带出，mine 行无） */
+  claimedCount?: number
+  /** 当前员工是否可领取（v4.5 后端派生：未领取+部门在范围内+未满员；一票否决字段） */
   claimable?: boolean
+  /** 不可领取原因（v4.5：claimable=false 时 out_of_scope=不在可领取范围 / full=名额已满；可领取为 null） */
+  claimDisabledReason?: "full" | "out_of_scope" | string
   canSubmit?: boolean
   result?: string
   submitContent?: string

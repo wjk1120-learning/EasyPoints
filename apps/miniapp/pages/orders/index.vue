@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { fetchOrders } from '../../api/order/order'
 import type { Order } from '../../api/order/types'
-import { formatPoints, formatTime } from '../../utils/format'
+import { formatTime } from '../../utils/format'
 import { homeBadges } from '../../utils/badge-state'
 import NavBar from '../../components/NavBar.vue'
 import AppTabBar from '../../components/AppTabBar.vue'
@@ -145,7 +145,7 @@ function appealOrder(order: Order) {
         <text class="order-name">{{ order.giftName }}</text>
         <text class="pill order-pill" :class="statusPill(order).cls">{{ statusPill(order).label }}</text>
       </view>
-      <text class="muted order-sub">{{ formatTime(order.createdAt || order.occurredAt) }} · {{ formatPoints(order.pointsSpent || order.pointsCost) }}积分</text>
+      <text class="muted order-sub">{{ formatTime(order.createdAt || order.occurredAt) }} · {{ order.pointsSpent || order.pointsCost || 0 }}积分</text>
       <view v-if="order.status === 'rejected'" class="reject-row">
         <text class="reject-reason">原因：{{ order.remark || '暂无处理说明' }}</text>
         <view class="small-button" @tap="appealOrder(order)">发起申诉</view>

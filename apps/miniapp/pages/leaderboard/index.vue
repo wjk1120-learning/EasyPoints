@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { fetchLeaderboard } from '../../api/leaderboard/leaderboard'
 import type { LeaderboardDimension, LeaderboardEntry } from '../../api/leaderboard/types'
-import { formatPoints } from '../../utils/format'
 import NavBar from '../../components/NavBar.vue'
 import AppTabBar from '../../components/AppTabBar.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -97,7 +96,7 @@ function pastel(index: number) {
           <text class="my-name">{{ myEntry.name }}（我）</text>
           <text class="my-dept">{{ myEntry.departmentName || '-' }}</text>
         </view>
-        <text class="my-points">{{ formatPoints(scoreOf(myEntry)) }}</text>
+        <text class="my-points">{{ scoreOf(myEntry) }}</text>
       </view>
     </view>
 
@@ -129,7 +128,7 @@ function pastel(index: number) {
           <text class="board-name">{{ item.name }}</text>
           <text class="board-dept">{{ item.departmentName || '-' }}</text>
         </view>
-        <text class="board-points">{{ formatPoints(scoreOf(item)) }}</text>
+        <text class="board-points">{{ scoreOf(item) }}</text>
       </view>
     </view>
 

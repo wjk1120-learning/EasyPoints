@@ -82,7 +82,7 @@ describe("首页（契约 2.2 / PRD 4.1）", () => {
 
     expect(wrapper.find(".hero-name").text()).toBe("张三");
     const nums = wrapper.findAll(".hero-num").map((n) => n.text());
-    expect(nums).toEqual(["1,200", "1,200"]);
+    expect(nums).toEqual(["1200", "1200"]); // 积分展示原始数字（2026-12-08 起不加千分位）
     expect(wrapper.findAll(".recent-row")).toHaveLength(2);
     expect(wrapper.find(".recent-title").text()).toBe("任务奖励：月度之星评选");
     // 只发一次聚合请求（fetchHome），不再请求 points/records

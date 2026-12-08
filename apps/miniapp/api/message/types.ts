@@ -2,7 +2,7 @@
 
 export interface Message {
   id: number | string
-  /** 消息类型（附录 E：point_changed/order_status/appeal_result/task_review/application_review/vote_invitation/rule_update） */
+  /** 消息类型（附录 E：point_changed/order_status/appeal_result/task_review/application_review/vote_invitation/rule_update；v4.4 广播 gift_published/task_published/order_approved） */
   type?: string
   title?: string
   /** 摘要（富化后文案） */
@@ -11,6 +11,10 @@ export interface Message {
   readAt?: string
   /** 深链投票 ID（payload 含 voteId 时带出，点击直达投票详情；其余 null） */
   voteId?: number | string
+  /** 深链礼品 ID（v4.4 广播 gift_published/order_approved 携带，点击可去积分商城；其余 null） */
+  giftId?: number | string
+  /** 深链任务 ID（v4.4 广播 task_published 携带，点击可去任务大厅；其余 null） */
+  taskId?: number | string
   /** 深链业务 ID（契约 10.1/v4.4：后端从 payload 提升的顶层字段；有值时消息详情可直达申诉表单） */
   pointRecordId?: number | string
   orderId?: number | string

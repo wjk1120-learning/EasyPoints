@@ -147,4 +147,27 @@ describe("任务大厅（契约 5.1~5.2b / PRD 4.3）", () => {
     expect(fetchTasks).toHaveBeenCalledWith("mine", { page: 1, pageSize: 50 });
     expect(stub.storage.get("tasks:pendingScope")).toBeUndefined();
   });
+  it("满员任务 locked：显示名额已满与剩余名额，无领取按钮", async () => {
+    vi.mocked(fetchTasks).mockResolvedValue({ data: [{ id: 7, name: "限额任务", status: "locked", statusText: "名额已满", claimable: false, claimDisabledReason: "full", maxClaimers: 2, claimedCount: 2 }], meta: { total: 1, page: 1, pageSize: 50 } } as never);
+    const wrapper = await mountTasks();
+    expect(wrapper.text()).toContain("名额已满");
+    expect(wrapper.text()).toContain("已领取 2/2 人");
+    expect(wrapper.text()).toContain("剩余 0 个名额");
+    expect(wrapper.findAll(".task-button")).toHaveLength(0);
+    expect(claimTask).not.toHaveBeenCalled();
+  });
+  it("范围外任务 locked：显示「不在可领取范围」，无领取按钮", async () => {
+    vi.mocked(fetchTasks).mockResolvedValue({ data: [{ id: 7, name: "定向任务", status: "locked", statusText: "不在可领取范围", claimable: false, claimDisabledReason: "out_of_scope", maxClaimers: null }], meta: { total: 1, page: 1, pageSize: 50 } } as never);
+    const wrapper = await mountTasks();
+    expect(wrapper.text()).toContain("不在可领取范围");
+    expect(wrapper.text()).toContain("不限领取人数");
+    expect(wrapper.findAll(".task-button")).toHaveLength(0);
+    expect(claimTask).not.toHaveBeenCalled();
+  });
+  it("后端禁止领取时即使状态是 open 也不显示领取按钮", async () => {
+    vi.mocked(fetchTasks).mockResolvedValue({ data: [{ id: 7, name: "限制任务", status: "open", claimable: false }], meta: { total: 1, page: 1, pageSize: 50 } } as never);
+    const wrapper = await mountTasks();
+    expect(wrapper.findAll(".task-button")).toHaveLength(0);
+  });
+
 });

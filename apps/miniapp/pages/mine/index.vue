@@ -4,7 +4,6 @@ import { onShow } from '@dcloudio/uni-app'
 import { fetchHome } from '../../api/home/home'
 import type { HomeVo } from '../../api/home/types'
 import { fetchLeaderboard } from '../../api/leaderboard/leaderboard'
-import { formatPoints } from '../../utils/format'
 import NavBar from '../../components/NavBar.vue'
 import AppTabBar from '../../components/AppTabBar.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -54,7 +53,7 @@ function initial() {
 
 function actualPoints() {
   const value = home.value.actualPoints ?? home.value.cumulativePoints
-  return value == null ? '—' : formatPoints(value)
+  return value == null ? '—' : value
 }
 
 function employeeTitle() {
@@ -83,7 +82,7 @@ function open(url: string) {
 
     <view class="card stats">
       <view class="stat">
-        <text class="stat-num">{{ formatPoints(home.pointsBalance || 0) }}</text>
+        <text class="stat-num">{{ home.pointsBalance || 0 }}</text>
         <text class="stat-label">实际积分</text>
       </view>
       <view class="stat-divider" />

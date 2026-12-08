@@ -18,7 +18,7 @@ const page = ref(1)
 const total = ref(0)
 const hasMore = computed(() => messages.value.length < total.value)
 
-const FILTERS = ['all', '积分变动', '兑换审核', '任务审核', '积分申请', '申诉结果', '投票', '其他']
+const FILTERS = ['all', '积分变动', '兑换审核', '礼品动态', '任务审核', '任务发布', '积分申请', '申诉结果', '投票', '其他']
 
 const unreadCount = computed(() => messages.value.filter((item) => !item.isRead).length)
 
@@ -31,7 +31,10 @@ const visibleMessages = computed(() => {
 const TYPE_META: Record<string, { label: string; icon: string; tile: string }> = {
   point_changed: { label: '积分变动', icon: 'activity', tile: 'green' },
   order_status: { label: '兑换审核', icon: 'shopping-bag', tile: 'blue' },
+  gift_published: { label: '礼品动态', icon: 'shopping-bag', tile: 'blue' },
   task_review: { label: '任务审核', icon: 'clipboard', tile: 'amber' },
+  task_published: { label: '任务发布', icon: 'clipboard', tile: 'amber' },
+  order_approved: { label: '礼品动态', icon: 'gift', tile: 'green' },
   application_review: { label: '积分申请', icon: 'file-text', tile: 'purple' },
   appeal_result: { label: '申诉结果', icon: 'shield', tile: 'green' },
   vote_invitation: { label: '投票', icon: 'check-square', tile: 'purple' },
@@ -90,6 +93,15 @@ async function openMessage(item: Message) {
         item.isRead = true
       }
     }
+  }
+  // v4.4 全员广播深链：任务发布→任务大厅，礼品上架/兑换动态→积分商城（switchTab 不能带参，列表页自取数据）
+  if (item.type === 'task_published') {
+    uni.switchTab({ url: '/pages/tasks/index' })
+    return
+  }
+  if (item.type === 'gift_published' || item.type === 'order_approved') {
+    uni.switchTab({ url: '/pages/mall/index' })
+    return
   }
   if (isVote(item)) {
     // 顶层 voteId 深链（契约 10.1/R8），直达投票详情

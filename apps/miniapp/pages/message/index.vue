@@ -15,6 +15,8 @@ const message = ref({
   applicationId: 0,
   orderId: 0,
   claimId: 0,
+  giftId: 0,
+  taskId: 0,
   pointRecordId: 0,
   ruleId: 0
 })
@@ -28,6 +30,8 @@ onLoad((query) => {
     applicationId: Number(query?.applicationId) || 0,
     orderId: Number(query?.orderId) || 0,
     claimId: Number(query?.claimId) || 0,
+    giftId: Number(query?.giftId) || 0,
+    taskId: Number(query?.taskId) || 0,
     pointRecordId: Number(query?.pointRecordId) || 0,
     ruleId: Number(query?.ruleId) || 0
   }
@@ -39,6 +43,10 @@ function typeMeta() {
     // pill 默认灰底灰字，规则通知用中性灰
     return { label: '规则', cls: '' }
   }
+  // v4.4 全员广播：显式 type 分支必须在正则兜底之前（「新任务发布」会被 /任务/ 正则误吞）
+  if (message.value.type === 'gift_published') return { label: '礼品动态', cls: 'blue' }
+  if (message.value.type === 'order_approved') return { label: '兑换动态', cls: 'green' }
+  if (message.value.type === 'task_published') return { label: '任务发布', cls: 'amber' }
   if (/投票/.test(text)) {
     return { label: '投票', cls: 'purple' }
   }
@@ -65,8 +73,8 @@ function isVote() {
 }
 
 function canAppeal() {
-  // 申诉结果本身不可再诉
-  if (message.value.type === 'appeal_result') return false
+  // 申诉结果本身不可再诉；v4.4 三类全员广播（任务发布/礼品上架/兑换动态）无申诉对象
+  if (['appeal_result', 'task_published', 'gift_published', 'order_approved'].includes(message.value.type)) return false
   return /驳回|扣分|申诉/.test(`${message.value.title}${message.value.summary}`)
 }
 
@@ -131,6 +139,23 @@ function isRule() {
 function openRules() {
   uni.navigateTo({ url: '/pages/rules/index' })
 }
+
+/** v4.4 广播深链按钮：任务发布→任务大厅，礼品上架/兑换动态→积分商城 */
+function isTaskPublished() {
+  return message.value.type === 'task_published'
+}
+
+function isGiftBroadcast() {
+  return message.value.type === 'gift_published' || message.value.type === 'order_approved'
+}
+
+function goTaskHall() {
+  uni.switchTab({ url: '/pages/tasks/index' })
+}
+
+function goMall() {
+  uni.switchTab({ url: '/pages/mall/index' })
+}
 </script>
 
 <template>
@@ -161,6 +186,8 @@ function openRules() {
 
     <view v-if="isVote()" class="button ghost" @tap="openVotes">查看投票</view>
     <view v-if="isRule()" class="button ghost" @tap="openRules">查看规则</view>
+    <view v-if="isTaskPublished()" class="button ghost" @tap="goTaskHall">查看任务</view>
+    <view v-if="isGiftBroadcast()" class="button ghost" @tap="goMall">去商城</view>
 
     <AppTabBar />
   </view>

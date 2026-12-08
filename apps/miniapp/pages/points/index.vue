@@ -4,7 +4,7 @@ import { onReachBottom, onShow } from '@dcloudio/uni-app'
 import { fetchPointRecords } from '../../api/points/points'
 import type { MonthGroups, PointRecordItem } from '../../api/points/types'
 import { fetchHome } from '../../api/home/home'
-import { formatPoints, signedPoints, formatTime } from '../../utils/format'
+import { formatTime } from '../../utils/format'
 import NavBar from '../../components/NavBar.vue'
 import AppTabBar from '../../components/AppTabBar.vue'
 import AppIcon from '../../components/AppIcon.vue'
@@ -150,10 +150,10 @@ function appeal(record: PointRecordItem) {
       <view class="row between">
         <view class="head-main">
           <text class="head-label">当前实际积分</text>
-          <text class="head-num">{{ balance == null ? '—' : formatPoints(balance) }}</text>
+          <text class="head-num">{{ balance == null ? '—' : balance }}</text>
         </view>
         <view class="head-month">
-          <text>本月 <text class="pos">+{{ formatPoints(monthIn) }}</text> / <text class="neg">{{ formatPoints(monthOut) }}</text></text>
+          <text>本月 <text class="pos">+{{ monthIn || 0 }}</text> / <text class="neg">{{ monthOut || 0 }}</text></text>
         </view>
       </view>
       <view class="chips">
@@ -191,7 +191,7 @@ function appeal(record: PointRecordItem) {
       </view>
       <view class="record-side">
         <text class="record-amount" :class="Number(record.pointsDelta || 0) > 0 ? 'pos' : 'neg'">
-          {{ signedPoints(record.pointsDelta) }}
+          {{ Number(record.pointsDelta || 0) > 0 ? '+' : '' }}{{ record.pointsDelta || 0 }}
         </text>
         <!-- 申诉入口提示：整卡点击即进申诉页，这里只是可见按键；@tap.stop 防止与整卡触发叠加 -->
         <view class="appeal-chip" @tap.stop="appeal(record)">

@@ -39,6 +39,9 @@ function fireReachBottom() {
 
 describe("积分明细页（契约 2.1 / PRD 4.4）", () => {
   beforeEach(() => {
+    // fixture 固定为 2026 年 10 月，避免真实月份变化导致“本月”断言失效。
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-15T12:00:00+08:00"));
     stub = createUniStub();
     vi.clearAllMocks();
     delete hooks.registry.onShow;
@@ -46,6 +49,7 @@ describe("积分明细页（契约 2.1 / PRD 4.4）", () => {
     vi.mocked(fetchHome).mockResolvedValue({ pointsBalance: 1200 } as never);
   });
   afterEach(() => {
+    vi.useRealTimers();
     delete (globalThis as unknown as { uni?: unknown }).uni;
   });
 
@@ -54,7 +58,7 @@ describe("积分明细页（契约 2.1 / PRD 4.4）", () => {
 
     const wrapper = await mountPoints();
 
-    expect(wrapper.find(".head-num").text()).toBe("1,200");
+    expect(wrapper.find(".head-num").text()).toBe("1200");
     expect(wrapper.findAll(".record-card")).toHaveLength(20);
     expect(wrapper.find(".list-footer").text()).toBe("上拉加载更多");
     expect(fetchPointRecords).toHaveBeenCalledTimes(1);
@@ -132,7 +136,7 @@ describe("积分明细页（契约 2.1 / PRD 4.4）", () => {
     const wrapper = await mountPoints();
     // 10月：+10..+49 累计 1180（40 条任务奖励），负项 -5 -3 人工 + -200 兑换 + -1 冲正
     // monthIn 只算非人工加分 = 1180；monthOut 全部负项 = -209
-    expect(wrapper.find(".head-month").text()).toContain("+1,180");
+    expect(wrapper.find(".head-month").text()).toContain("+1180");
     expect(wrapper.find(".head-month").text()).toContain("-209");
   });
 });

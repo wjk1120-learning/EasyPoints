@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 BASE = "http://localhost:5174"
 # (hash 路径, 任一命中的关键词列表)
 PAGES = [
-    ("pages/home/index", ["实时积分"]),
+    ("pages/home/index", ["实际积分"]),
     ("pages/points/index", ["积分明细"]),
     ("pages/messages/index", ["通知中心"]),
     ("pages/appeals/index", ["申诉记录"]),
@@ -28,6 +28,10 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
+        # dev 直登测试账号（2026-12-08 起：吴锦坤，商务部；旧默认 zhangsan 已 inactive）
+        page.goto(BASE)
+        page.wait_for_timeout(1200)
+        page.evaluate("localStorage.setItem('wecomUserId', 'WuJinKun')")
         for path, keywords in PAGES:
             page.goto(f"{BASE}/#{path}")
             page.wait_for_timeout(1800)

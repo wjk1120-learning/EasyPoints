@@ -89,4 +89,31 @@ describe("消息详情申诉入口（PRD 4.8 / 后端反馈清单 #3）", () => 
 
     expect(wrapper.find(".button").exists()).toBe(false);
   });
+
+  it("任务发布广播详情：无申诉入口，给「查看任务」按钮跳任务大厅", async () => {
+    const wrapper = await mountDetail({ id: "30", type: "task_published", title: "新任务发布", summary: "任务：月度之星；奖励 50 积分", taskId: "7", createdAt: "2026-12-08 09:00:00" });
+
+    expect(wrapper.text()).toContain("任务发布");
+    expect(wrapper.text()).not.toContain("发起申诉");
+    const buttons = wrapper.findAll(".button");
+    expect(buttons.map((b) => b.text())).toContain("查看任务");
+    await buttons.find((b) => b.text() === "查看任务")!.trigger("tap");
+    await flushPromises();
+    expect(stub.navigations[0]).toBe("/pages/tasks/index");
+  });
+
+  it("礼品广播详情：礼品动态/兑换动态给「去商城」按钮跳积分商城", async () => {
+    const gift = await mountDetail({ id: "31", type: "gift_published", title: "新礼品上架", summary: "礼品：保温杯；兑换价 200 积分", giftId: "5", createdAt: "2026-12-08 09:01:00" });
+    expect(gift.text()).toContain("礼品动态");
+    const giftButtons = gift.findAll(".button").map((b) => b.text());
+    expect(giftButtons).toContain("去商城");
+    expect(giftButtons).not.toContain("查看任务");
+    await gift.findAll(".button").find((b) => b.text() === "去商城")!.trigger("tap");
+    await flushPromises();
+
+    const order = await mountDetail({ id: "32", type: "order_approved", title: "兑换动态", summary: "张三 兑换了礼品：保温杯；消耗 200 积分", giftId: "5", createdAt: "2026-12-08 09:02:00" });
+    expect(order.text()).toContain("兑换动态");
+    expect(order.findAll(".button").map((b) => b.text())).toContain("去商城");
+    expect(stub.navigations[0]).toBe("/pages/mall/index");
+  });
 });

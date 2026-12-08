@@ -74,7 +74,9 @@ function toggleSort() {
 }
 
 function isClaimable(task: Task) {
-  return task.status === 'open' || Boolean(task.claimable)
+  // v4.5：后端派生 claimable 一票否决（范围外/满员任务 status=locked）；未领取且 open 才显示领取按钮
+  if (task.claimable === false) return false
+  return task.claimable === true || task.status === 'open'
 }
 
 function isRunning(task: Task) {
@@ -98,6 +100,7 @@ function isHistory(task: Task) {
 }
 
 function statusPill(task: Task) {
+  if (task.status === 'locked') return { text: task.statusText || (task.claimDisabledReason === 'out_of_scope' ? '不在可领取范围' : '名额已满'), cls: '' }
   if (isClaimable(task)) return { text: '可领取', cls: 'blue' }
   if (isRunning(task)) return { text: '进行中', cls: 'blue' }
   if (isReviewing(task)) return { text: '待审核', cls: 'amber' }
@@ -123,6 +126,7 @@ function deadlineOf(task: Task) {
 }
 
 async function claim(task: Task) {
+  if (!isClaimable(task)) return
   try {
     await claimTask(task.id)
     uni.showToast({ title: '已领取' })
@@ -266,6 +270,7 @@ function describe(task: Task) {
             <view v-if="deadlineOf(task)" class="task-deadline"><AppIcon name="calendar" :size="24" color="muted" /><text>截至 {{ deadlineOf(task) }}</text></view>
           </view>
 
+          <text v-if="tab === 'all'" class="task-capacity">{{ task.maxClaimers == null ? '不限领取人数' : `已领取 ${task.claimedCount || 0}/${task.maxClaimers} 人，剩余 ${Math.max(0, task.maxClaimers - (task.claimedCount || 0))} 个名额` }}</text>
           <template v-if="tab === 'all'">
             <view v-if="isClaimable(task)" class="button task-button" @tap="claim(task)">领取任务</view>
           </template>
@@ -349,6 +354,7 @@ function describe(task: Task) {
 </template>
 
 <style scoped>
+.task-capacity { display: block; font-size: 24rpx; color: #6b7280; margin-top: 16rpx; }
 .list-head {
   display: flex;
   align-items: center;
