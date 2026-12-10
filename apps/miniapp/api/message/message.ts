@@ -11,9 +11,9 @@ export const MessageApi = {
 
 export type { Message } from "./types"
 
-/** 我的消息（10.1：PageResult 分页，按时间倒序；voteId 为深链投票 ID） */
+/** 我的消息（10.1：PageResult 分页，按时间倒序；v4.9 起支持 type 逗号分隔多选筛选；voteId 为深链投票 ID） */
 export function fetchMessages(
-  params: { page?: number; pageSize?: number; unreadOnly?: boolean } = {}
+  params: { page?: number; pageSize?: number; unreadOnly?: boolean; type?: string } = {}
 ): Promise<Paged<Message>> {
   return requestPaged<Message>(MessageApi.List, params)
 }

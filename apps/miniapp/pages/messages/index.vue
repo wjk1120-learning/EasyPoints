@@ -18,14 +18,23 @@ const page = ref(1)
 const total = ref(0)
 const hasMore = computed(() => messages.value.length < total.value)
 
-const FILTERS = ['all', '积分变动', '兑换审核', '礼品动态', '任务审核', '任务发布', '积分申请', '申诉结果', '投票', '其他']
+const FILTERS = ['all', '积分变动', '兑换审核', '礼品动态', '任务审核', '任务发布', '积分申请', '申诉结果', '投票', '规则']
+
+/** 筛选组 → 服务端 type 参数（契约 10.1 v4.9 逗号多选；all/undefined=不过滤。「礼品动态」=上架+兑换动态+库存变动三类型合并组；「规则」=rule_update，原「其他」兜底组在全枚举下不存在改设规则组） */
+const FILTER_TYPE_MAP: Record<string, string | undefined> = {
+  all: undefined,
+  积分变动: 'point_changed',
+  兑换审核: 'order_status',
+  礼品动态: 'gift_published,order_approved,gift_stock_adjusted',
+  任务审核: 'task_review',
+  任务发布: 'task_published',
+  积分申请: 'application_review',
+  申诉结果: 'appeal_result',
+  投票: 'vote_invitation',
+  规则: 'rule_update'
+}
 
 const unreadCount = computed(() => messages.value.filter((item) => !item.isRead).length)
-
-const visibleMessages = computed(() => {
-  if (typeFilter.value === 'all') return messages.value
-  return messages.value.filter((item) => typeMeta(item).label === typeFilter.value)
-})
 
 /** 消息类型映射（契约附录 E 枚举；正文关键词仅作容错兜底） */
 const TYPE_META: Record<string, { label: string; icon: string; tile: string }> = {
@@ -63,7 +72,7 @@ onReachBottom(() => {
 async function loadPage(target: number) {
   loading.value = true
   try {
-    const paged = await fetchMessages({ page: target, pageSize: PAGE_SIZE })
+    const paged = await fetchMessages({ page: target, pageSize: PAGE_SIZE, type: FILTER_TYPE_MAP[typeFilter.value] })
     total.value = paged.meta.total
     page.value = target
     messages.value = target === 1 ? paged.data : [...messages.value, ...paged.data]
@@ -142,7 +151,10 @@ function pickType() {
   uni.showActionSheet({
     itemList: FILTERS.map((label) => (label === 'all' ? '全部类型' : label)),
     success(res) {
-      typeFilter.value = FILTERS[res.tapIndex]
+      const next = FILTERS[res.tapIndex]
+      if (next === typeFilter.value) return
+      typeFilter.value = next
+      loadPage(1) // v4.9 服务端筛选：切换类型重置回第一页重新拉取（筛选/分页都在服务端，不再本地过滤）
     }
   })
 }
@@ -187,7 +199,7 @@ function summarySegments(summary?: string) {
     </template>
 
     <view
-      v-for="item in visibleMessages"
+      v-for="item in messages"
       :key="item.id"
       class="msg press"
       :class="{ 'msg-read': item.isRead }"
@@ -209,10 +221,10 @@ function summarySegments(summary?: string) {
       </view>
     </view>
 
-    <view v-if="!loading && visibleMessages.length === 0" class="card card-empty">
+    <view v-if="!loading && messages.length === 0" class="card card-empty">
       <EmptyState icon="bell" title="暂无通知" />
     </view>
-    <view v-if="visibleMessages.length > 0" class="list-footer">{{ hasMore ? "上拉加载更多" : "已展示全部消息" }}</view>
+    <view v-if="messages.length > 0" class="list-footer">{{ hasMore ? "上拉加载更多" : "已展示全部消息" }}</view>
 
     <AppTabBar />
   </view>

@@ -110,6 +110,29 @@ describe("通知中心（契约 10.1~10.3 / 附录 E / PRD 4.8）", () => {
     expect(stub.navigations[0]).toContain("ruleId=5");
   });
 
+  it("类型筛选（v4.9 服务端 type 多选）：切换重置第一页并携带 type 参数，结果直达不再本地过滤", async () => {
+    const wrapper = await mountMessages();
+
+    // 覆写 showActionSheet：直接命中「礼品动态」（FILTERS 下标 3）
+    (stub.uni as unknown as { showActionSheet: (o: { success?: (res: { tapIndex: number }) => void }) => void }).showActionSheet = (o) => o.success?.({ tapIndex: 3 });
+    const giftPage = {
+      data: [
+        { id: 9, type: "gift_stock_adjusted", title: "礼品库存变动", summary: "礼品：保温杯；补货 +10；剩余库存 25 件", isRead: false, giftId: 5, createdAt: "2026-12-10 09:00:00" }
+      ],
+      meta: { total: 1, page: 1, pageSize: 20 }
+    };
+    vi.mocked(fetchMessages).mockResolvedValue(JSON.parse(JSON.stringify(giftPage)) as never);
+    await wrapper.find(".list-head-filter").trigger("tap");
+    await flushPromises();
+
+    const calls = vi.mocked(fetchMessages).mock.calls;
+    const lastCall = calls[calls.length - 1]![0] as { page: number; pageSize: number; type?: string };
+    expect(lastCall).toEqual({ page: 1, pageSize: 20, type: "gift_published,order_approved,gift_stock_adjusted" });
+    // 服务端已按类型过滤：返回什么展示什么（库存变动消息角标=礼品动态组），无本地二次过滤
+    expect(wrapper.findAll(".msg")).toHaveLength(1);
+    expect(wrapper.find(".msg-tag").text()).toBe("礼品动态");
+  });
+
   it("全员广播（v4.4/v4.6）：任务发布/礼品动态标签渲染，点击深链 switchTab；库存变动归礼品动态组", async () => {
     vi.mocked(fetchMessages).mockResolvedValue({
       data: [
