@@ -59,6 +59,14 @@ describe("积分商城（契约 4.7/4.8 / PRD 4.2）", () => {
     expect(wrapper.find(".cover-tag-sold").text()).toBe("已售罄");
   });
 
+  it("售罄沉底：有库存在前、库存 0 稳定排序到末尾（组内保持后端 id 顺序）", async () => {
+    const wrapper = await mountMall();
+
+    // fixture 里售罄的「限量手办」原本排在中间，必须沉到最后
+    const names = wrapper.findAll(".gift-name").map((n) => n.text());
+    expect(names).toEqual(["机制马克杯", "颈椎按摩仪", "年度大会员", "限量手办"]);
+  });
+
   it("商品描述：有描述的卡片渲染 .gift-desc，无描述不渲染（契约 4.7 新增选填字段）", async () => {
     const wrapper = await mountMall();
 
@@ -70,7 +78,7 @@ describe("积分商城（契约 4.7/4.8 / PRD 4.2）", () => {
   it("积分不足：弹窗提示且确认按钮禁用，不发兑换请求", async () => {
     const wrapper = await mountMall(); // 余额 500 < 800
 
-    await wrapper.findAll(".gift")[3].trigger("tap"); // 年度大会员 800（有库存但分不够）
+    await wrapper.findAll(".gift")[2].trigger("tap"); // 年度大会员 800（有库存但分不够；售罄沉底后它在有库存组末位=总第 3 位）
     await flushPromises();
 
     const dialog = wrapper.find(".dialog");

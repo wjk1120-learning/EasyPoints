@@ -17,7 +17,11 @@ const dialog = ref<{ gift: Gift; enough: boolean; after: number } | null>(null)
 const filter = ref<'all' | 'redeemable'>('all')
 const apiBase = getAssetBase()
 
-const visibleGifts = computed(() => gifts.value.filter((gift) => gift.status !== 'inactive' && gift.status !== 'unpublished'))
+// 售罄沉底：有库存在前、库存 0 沉底（稳定排序，组内保持后端 id 升序）——契约 4.7 售罄展示为前端职责
+const visibleGifts = computed(() => {
+  const rows = gifts.value.filter((gift) => gift.status !== 'inactive' && gift.status !== 'unpublished')
+  return rows.sort((a, b) => (Number(a.stock) > 0 ? 0 : 1) - (Number(b.stock) > 0 ? 0 : 1))
+})
 
 // 可兑换 = 有库存 且 当前积分够
 const displayGifts = computed(() => {
