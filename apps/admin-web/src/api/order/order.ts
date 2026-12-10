@@ -30,7 +30,7 @@ export function updateOrder(id: number | string, payload: OrderStatusPayload): P
   return post<unknown>(OrderApi.Status(id), payload)
 }
 
-/** 导出兑换记录表 Excel（11.7：姓名/兑换商品/兑换时间；文件名由前端拼接） */
-export function exportOrdersXlsx(params: { employeeId?: number | string; status?: string } = {}): Promise<Blob> {
+/** 导出兑换记录表 Excel（11.7：姓名/兑换商品/兑换时间；v4.7 新增 month=下单月份选填，与时间范围同传以 month 为准；文件名由前端拼接） */
+export function exportOrdersXlsx(params: { employeeId?: number | string; status?: string; month?: string } = {}): Promise<Blob> {
   return download(OrderApi.OrdersXlsx, { ...params })
 }

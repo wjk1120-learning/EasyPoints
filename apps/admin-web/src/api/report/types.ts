@@ -30,3 +30,11 @@ export interface RecordQuery {
   /** 月份 YYYY-MM */
   month?: string
 }
+
+/** 按员工状态导出的参数（v4.7：status 严格二选一，缺失/空/其他值后端一律 400，无「全部」口径） */
+export interface StatusExportQuery {
+  /** active=在职 / inactive=离岗（明细表 inactive 含离岗员工在职期间历史流水） */
+  status: "active" | "inactive"
+  /** 月份 YYYY-MM（选填） */
+  month?: string
+}

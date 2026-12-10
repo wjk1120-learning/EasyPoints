@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * 数据导出管理（PRD 5.7）：五类数据导出，文件一律由后端生成 Excel，前端只触发下载。
- * 导出列口径（2026-10-10 定稿，契约见 docs/Easy-Points-API.md 3.5/9.6/11.5~11.8）：
- * - 全员积分数据表：每人一行（姓名 + 实际积分 + 累计积分），累计倒序
+ * 数据导出管理（PRD 5.7）：六类数据导出，文件一律由后端生成 Excel，前端只触发下载。
+ * 导出列口径（2026-10-10 定稿，契约见 docs/Easy-Points-API.md 3.5/9.6/11.5~11.8；v4.7 报表增强 2026-12-10）：
+ * - 全员积分数据表：每人一行（姓名 + 实际积分 + 累计积分），累计倒序；status 必选（v4.7 破坏性变更，无「全部」口径）
  * - 个人积分明细：流水明细含备注（PRD 核心规则），员工/月份必选
- * - 兑换记录表：姓名 + 兑换商品 + 兑换时间；任务审核记录表：领取人/状态/任务名称/任务成果
+ * - 全员积分明细：逐人逐条流水（列同个人明细），status 必选 + 月份可选（v4.7 新增）
+ * - 兑换记录表：姓名 + 兑换商品 + 兑换时间，月份可选（v4.7 新增）；任务审核记录表：领取人/状态/任务名称/任务成果
  * - 投票统计数据表：投票主题 + 选项票数 + 合计 + 最高票选项 + 参与人员明细（双 Sheet）
  */
 import { computed, onMounted, reactive, ref } from "vue";
@@ -12,7 +13,7 @@ import { ElMessage } from "element-plus";
 import { Document, Download, Files, DataAnalysis, Collection } from "@element-plus/icons-vue";
 import { employees as fetchEmployees } from "../api/employee/employee";
 import type { Employee } from "../api/employee/types";
-import { exportPointRecordsXlsx, exportPointsSummaryXlsx } from "../api/report/report";
+import { exportPointRecordsAllXlsx, exportPointRecordsXlsx, exportPointsSummaryXlsx } from "../api/report/report";
 import { exportOrdersXlsx } from "../api/order/order";
 import { exportTaskRecordsXlsx } from "../api/task/task";
 import { exportVoteStatsXlsx, votesPaged } from "../api/vote/vote";
@@ -24,10 +25,13 @@ import { saveBlob } from "../utils/request";
 const employees = ref<Employee[]>([]);
 const votes = ref<Vote[]>([]);
 
+type ExportStatus = "active" | "inactive";
+
 /** 各导出卡的筛选与 loading 状态 */
-const full = reactive({ exporting: false });
+const full = reactive({ status: "active" as ExportStatus, exporting: false });
 const personal = reactive({ employeeId: "", month: "", exporting: false });
-const exchange = reactive({ employeeId: "", status: "", exporting: false });
+const allRecords = reactive({ status: "active" as ExportStatus, month: "", exporting: false });
+const exchange = reactive({ employeeId: "", status: "", month: "", exporting: false });
 const taskExport = reactive({ status: "", exporting: false });
 const voteExport = reactive({ voteId: "" as number | "", exporting: false });
 
@@ -39,17 +43,31 @@ function exportErrorMsg(error: unknown): string {
   return /404|Cannot|not found|接口不存在/i.test(message) ? "导出接口暂不可用（当前后端未部署该接口，新后端接入后可用）" : message;
 }
 
-/** 1. 全员积分数据表（每人一行：姓名 + 实际积分 + 累计积分；后端待实现，契约 3.9） */
+/** 1. 全员积分数据表（每人一行：姓名 + 实际积分 + 累计积分；v4.7 status 必传，无「全部」） */
 async function exportFull() {
   full.exporting = true;
   try {
-    const blob = await exportPointsSummaryXlsx();
-    saveBlob(blob, `全员积分数据表-${fileTimestamp()}.xlsx`);
-    ElMessage.success("全员积分数据表已导出");
+    const blob = await exportPointsSummaryXlsx({ status: full.status });
+    saveBlob(blob, `全员积分数据表-${full.status === "active" ? "在职" : "离岗"}-${fileTimestamp()}.xlsx`);
+    ElMessage.success(full.status === "active" ? "全员积分数据表（在职）已导出" : "全员积分数据表（离岗）已导出");
   } catch (error) {
     ElMessage.error(exportErrorMsg(error));
   } finally {
     full.exporting = false;
+  }
+}
+
+/** 1b. 全员积分明细（逐人逐条流水，列同个人明细；v4.7 新增：status 必传 + 月份可选） */
+async function exportAllRecords() {
+  allRecords.exporting = true;
+  try {
+    const blob = await exportPointRecordsAllXlsx({ status: allRecords.status, month: allRecords.month || undefined });
+    saveBlob(blob, `全员积分明细-${allRecords.month || "全部"}-${fileTimestamp()}.xlsx`);
+    ElMessage.success(allRecords.month ? "全员积分明细已导出" : "全员积分明细（全部月份）已导出");
+  } catch (error) {
+    ElMessage.error(exportErrorMsg(error));
+  } finally {
+    allRecords.exporting = false;
   }
 }
 
@@ -72,16 +90,17 @@ async function exportPersonal() {
   }
 }
 
-/** 3. 兑换记录表（后端待实现，契约 3.9） */
+/** 3. 兑换记录表（可按员工/状态/下单月份筛选，月份可选——v4.7 新增 month 口径） */
 async function exportExchange() {
   exchange.exporting = true;
   try {
     const blob = await exportOrdersXlsx({
       employeeId: exchange.employeeId || undefined,
-      status: exchange.status || undefined
+      status: exchange.status || undefined,
+      month: exchange.month || undefined
     });
-    saveBlob(blob, `兑换记录表-${fileTimestamp()}.xlsx`);
-    ElMessage.success("兑换记录表已导出");
+    saveBlob(blob, `兑换记录表-${exchange.month || "全部"}-${fileTimestamp()}.xlsx`);
+    ElMessage.success(exchange.month ? "兑换记录表已导出" : "兑换记录表（全部月份）已导出");
   } catch (error) {
     ElMessage.error(exportErrorMsg(error));
   } finally {
@@ -146,8 +165,14 @@ onMounted(async () => {
             <el-icon :size="20" color="var(--color-primary)"><Document /></el-icon>
             <div>
               <div class="export-name">全员积分数据表</div>
-              <div class="export-desc">每人一行：姓名 + 实际积分 + 累计积分</div>
+              <div class="export-desc">每人一行：姓名 + 实际积分 + 累计积分（可按在职/离岗导出）</div>
             </div>
+          </div>
+          <div class="export-filters">
+            <el-select v-model="full.status" placeholder="选择在职或离岗（必选）" style="width: 160px">
+              <el-option value="active" label="在职" />
+              <el-option value="inactive" label="离岗" />
+            </el-select>
           </div>
           <el-button type="primary" plain :icon="Download" :loading="full.exporting" @click="exportFull">导出 Excel</el-button>
         </div>
@@ -158,7 +183,7 @@ onMounted(async () => {
             <el-icon :size="20" color="var(--color-primary)"><Files /></el-icon>
             <div>
               <div class="export-name">个人积分明细</div>
-              <div class="export-desc">按员工筛选积分流水明细（月份可选，不选导出全部），含备注</div>
+              <div class="export-desc">导出指定员工的积分流水明细（员工必选，月份可选）</div>
             </div>
           </div>
           <div class="export-filters">
@@ -170,37 +195,57 @@ onMounted(async () => {
           <el-button type="primary" plain :icon="Download" :loading="personal.exporting" @click="exportPersonal">导出 Excel</el-button>
         </div>
 
-        <!-- 3 兑换记录表 -->
+        <!-- 3 全员积分明细（v4.7 新增：逐人逐条流水，列同个人明细） -->
+        <div class="export-card">
+          <div class="export-head">
+            <el-icon :size="20" color="var(--color-primary)"><Files /></el-icon>
+            <div>
+              <div class="export-name">全员积分明细</div>
+              <div class="export-desc">导出全员的积分流水（按在职/离岗导出，月份可选）</div>
+            </div>
+          </div>
+          <div class="export-filters">
+            <el-select v-model="allRecords.status" placeholder="选择在职或离岗（必选）" style="width: 160px">
+              <el-option value="active" label="在职" />
+              <el-option value="inactive" label="离岗" />
+            </el-select>
+            <el-date-picker v-model="allRecords.month" type="month" value-format="YYYY-MM" placeholder="选择月份（可选）" style="width: 150px" />
+          </div>
+          <el-button type="primary" plain :icon="Download" :loading="allRecords.exporting" @click="exportAllRecords">导出 Excel</el-button>
+        </div>
+
+        <!-- 4 兑换记录表 -->
         <div class="export-card">
           <div class="export-head">
             <el-icon :size="20" color="var(--color-points-refund)"><DataAnalysis /></el-icon>
             <div>
               <div class="export-name">兑换记录表</div>
-              <div class="export-desc">导出姓名、兑换商品、兑换时间（可按员工/状态筛选）</div>
+              <div class="export-desc">导出姓名、兑换商品、兑换时间（员工/审核状态/月份筛选均可选）</div>
             </div>
           </div>
           <div class="export-filters">
-            <el-select v-model="exchange.employeeId" clearable filterable placeholder="员工（可空）" style="width: 150px">
+            <el-select v-model="exchange.employeeId" clearable filterable placeholder="员工（可选）" style="width: 130px">
               <el-option v-for="item in employeeOptions" :key="item.id" :label="item.name" :value="String(item.id)" />
             </el-select>
-            <el-select v-model="exchange.status" clearable placeholder="状态（可空）" style="width: 140px">
+            <el-select v-model="exchange.status" clearable placeholder="审核状态（可选）" style="width: 140px">
               <el-option v-for="(meta, key) in ORDER_STATUS_MAP" :key="key" :value="key" :label="meta.text" />
             </el-select>
+            <el-date-picker v-model="exchange.month" type="month" value-format="YYYY-MM" placeholder="月份（可选）" style="width: 120px" />
           </div>
           <el-button type="primary" plain :icon="Download" :loading="exchange.exporting" @click="exportExchange">导出 Excel</el-button>
         </div>
 
-        <!-- 4 任务审核记录表 -->
+        <!-- 5 任务审核记录表 -->
         <div class="export-card">
           <div class="export-head">
             <el-icon :size="20" color="var(--color-status-pending)"><Collection /></el-icon>
             <div>
               <div class="export-name">任务审核记录表</div>
-              <div class="export-desc">导出任务领取人、状态、任务名称、任务成果</div>
+              <div class="export-desc">导出任务领取人、状态、任务名称、任务成果（审核状态可选）</div>
             </div>
           </div>
           <div class="export-filters">
-            <el-select v-model="taskExport.status" clearable placeholder="状态（可空）" style="width: 180px">
+            <el-select v-model="taskExport.status" clearable placeholder="审核状态（可选）" style="width: 180px">
               <el-option value="in_progress" label="进行中" />
               <el-option value="pending_review" label="待审核" />
               <el-option value="approved" label="已通过" />
@@ -210,17 +255,17 @@ onMounted(async () => {
           <el-button type="primary" plain :icon="Download" :loading="taskExport.exporting" @click="exportTaskRecords">导出 Excel</el-button>
         </div>
 
-        <!-- 5 投票统计数据表 -->
+        <!-- 6 投票统计数据表 -->
         <div class="export-card">
           <div class="export-head">
             <el-icon :size="20" color="var(--el-color-info)"><Collection /></el-icon>
             <div>
               <div class="export-name">投票统计数据表</div>
-              <div class="export-desc">导出投票主题、各选项票数、最高票选项、参与明细（选投票）</div>
+              <div class="export-desc">导出投票主题、各选项票数、最高票选项、参与明细（投票主题必选）</div>
             </div>
           </div>
           <div class="export-filters">
-            <el-select v-model="voteExport.voteId" filterable placeholder="选择投票" style="width: 300px">
+            <el-select v-model="voteExport.voteId" filterable placeholder="投票主题（必选）" style="width: 200px">
               <el-option v-for="item in votes" :key="item.id" :value="item.id" :label="item.title" />
             </el-select>
           </div>

@@ -3,7 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import ElementPlus from "element-plus";
 import Reports from "../../src/views/Reports.vue";
 import { employees as fetchEmployees } from "../../src/api/employee/employee";
-import { exportPointRecordsXlsx, exportPointsSummaryXlsx } from "../../src/api/report/report";
+import { exportPointRecordsAllXlsx, exportPointRecordsXlsx, exportPointsSummaryXlsx } from "../../src/api/report/report";
 import { exportOrdersXlsx } from "../../src/api/order/order";
 import { exportTaskRecordsXlsx } from "../../src/api/task/task";
 import { exportVoteStatsXlsx, votesPaged } from "../../src/api/vote/vote";
@@ -16,7 +16,7 @@ import type { Vote } from "../../src/api/vote/vote";
  */
 
 vi.mock("../../src/api/employee/employee", () => ({ employees: vi.fn() }));
-vi.mock("../../src/api/report/report", () => ({ exportPointRecordsXlsx: vi.fn(), exportPointsSummaryXlsx: vi.fn() }));
+vi.mock("../../src/api/report/report", () => ({ exportPointRecordsXlsx: vi.fn(), exportPointsSummaryXlsx: vi.fn(), exportPointRecordsAllXlsx: vi.fn() }));
 vi.mock("../../src/api/order/order", () => ({ exportOrdersXlsx: vi.fn() }));
 vi.mock("../../src/api/task/task", () => ({ exportTaskRecordsXlsx: vi.fn() }));
 vi.mock("../../src/api/vote/vote", () => ({ exportVoteStatsXlsx: vi.fn(), votesPaged: vi.fn() }));
@@ -29,6 +29,7 @@ const mockedEmployees = vi.mocked(fetchEmployees);
 const mockedVotesPaged = vi.mocked(votesPaged);
 const mockedSummaryXlsx = vi.mocked(exportPointsSummaryXlsx);
 const mockedPersonalXlsx = vi.mocked(exportPointRecordsXlsx);
+const mockedAllRecordsXlsx = vi.mocked(exportPointRecordsAllXlsx);
 const mockedOrdersXlsx = vi.mocked(exportOrdersXlsx);
 const mockedSaveBlob = vi.mocked(saveBlob);
 
@@ -69,14 +70,15 @@ beforeEach(() => {
   mockedVotesPaged.mockResolvedValue({ data: fixtureVotes(), meta: { total: 1, page: 1, pageSize: 200 } });
   mockedSummaryXlsx.mockResolvedValue(FAKE_BLOB);
   mockedPersonalXlsx.mockResolvedValue(FAKE_BLOB);
+  mockedAllRecordsXlsx.mockResolvedValue(FAKE_BLOB);
   mockedOrdersXlsx.mockResolvedValue(FAKE_BLOB);
 });
 
 describe("数据导出页", () => {
-  it("五张导出卡渲染，卡描述与定稿口径一致", async () => {
+  it("六张导出卡渲染，卡描述与定稿口径一致", async () => {
     const wrapper = await openAndSettle();
     const text = wrapper.find(".export-grid").text();
-    for (const name of ["全员积分数据表", "个人积分明细", "兑换记录表", "任务审核记录表", "投票统计数据表"]) {
+    for (const name of ["全员积分数据表", "个人积分明细", "全员积分明细", "兑换记录表", "任务审核记录表", "投票统计数据表"]) {
       expect(text).toContain(name);
     }
     expect(text).toContain("每人一行：姓名 + 实际积分 + 累计积分");
@@ -88,7 +90,27 @@ describe("数据导出页", () => {
     await flushPromises();
 
     expect(mockedSummaryXlsx).toHaveBeenCalledTimes(1);
+    expect(mockedSummaryXlsx).toHaveBeenCalledWith({ status: "active" });
     expect(mockedSaveBlob).toHaveBeenCalledWith(FAKE_BLOB, expect.stringMatching(/^全员积分数据表-.+\.xlsx$/));
+  });
+
+  it("全员积分明细（v4.7 新增卡）：默认在职导出全部月份；选月份后携带并反映在文件名", async () => {
+    const wrapper = await openAndSettle();
+    const card = wrapper.findAll(".export-card").find((c) => c.text().includes("全员积分明细"))!;
+
+    // 默认在职 + 不选月份：status 必传、month 清洗掉，文件名含「全部」
+    await card.find("button").trigger("click");
+    await flushPromises();
+    expect(mockedAllRecordsXlsx).toHaveBeenCalledWith({ status: "active", month: undefined });
+    expect(mockedSaveBlob).toHaveBeenCalledWith(FAKE_BLOB, expect.stringMatching(/^全员积分明细-全部-.+\.xlsx$/));
+
+    // 选月份：携带 month，文件名含月份
+    (wrapper.vm as unknown as { allRecords: { month: string } }).allRecords.month = "2026-12";
+    await flushPromises();
+    await card.find("button").trigger("click");
+    await flushPromises();
+    expect(mockedAllRecordsXlsx).toHaveBeenCalledWith({ status: "active", month: "2026-12" });
+    expect(mockedSaveBlob).toHaveBeenCalledWith(FAKE_BLOB, expect.stringMatching(/^全员积分明细-2026-12-.+\.xlsx$/));
   });
 
   it("个人积分明细：未选员工被拦截；只选员工（不选月份）直接导出全部流水", async () => {
@@ -114,13 +136,21 @@ describe("数据导出页", () => {
     expect(mockedSaveBlob).toHaveBeenCalledWith(FAKE_BLOB, expect.stringMatching(/^积分明细-[^-]+-全部-.+\.xlsx$/));
   });
 
-  it("兑换记录表：默认导出（无筛选参数）", async () => {
+  it("兑换记录表：默认导出（无筛选参数）；选下单月份后携带 month", async () => {
     const wrapper = await openAndSettle();
     await cardButton(wrapper, "兑换记录表").trigger("click");
     await flushPromises();
 
     expect(mockedOrdersXlsx).toHaveBeenCalledWith({});
     expect(mockedSaveBlob).toHaveBeenCalledWith(FAKE_BLOB, expect.stringMatching(/^兑换记录表-.+\.xlsx$/));
+
+    // v4.7：月份选择器选中后携带 month=YYYY-MM，文件名含月份
+    (wrapper.vm as unknown as { exchange: { month: string } }).exchange.month = "2026-11";
+    await flushPromises();
+    await cardButton(wrapper, "兑换记录表").trigger("click");
+    await flushPromises();
+    expect(mockedOrdersXlsx).toHaveBeenCalledWith({ month: "2026-11" });
+    expect(mockedSaveBlob).toHaveBeenCalledWith(FAKE_BLOB, expect.stringMatching(/^兑换记录表-2026-11-.+\.xlsx$/));
   });
 
   it("导出失败（404 未部署）：展示友好文案且不崩（中英文 404 均命中）", async () => {

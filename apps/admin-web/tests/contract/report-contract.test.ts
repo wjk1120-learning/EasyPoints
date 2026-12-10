@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { exportPointRecordsXlsx, exportPointsSummaryXlsx, reportsPaged } from "../../src/api/report/report";
+import { exportPointRecordsAllXlsx, exportPointRecordsXlsx, exportPointsSummaryXlsx, reportsPaged } from "../../src/api/report/report";
 import { exportOrdersXlsx } from "../../src/api/order/order";
 import { exportTaskRecordsXlsx } from "../../src/api/task/task";
 import { httpCalls, resetHttp, setResponse } from "../helpers/http";
@@ -40,16 +40,32 @@ describe("契约：导出 xlsx（下载类接口返回二进制流，不走 Base
     expect(httpCalls[0].params).toEqual({ employeeId: 1 });
   });
 
-  it("全员积分汇总导出（11.5）：GET points-summary.xlsx 无参数", async () => {
-    await exportPointsSummaryXlsx();
+  it("全员积分汇总导出（11.5 v4.7 破坏性变更）：status 必传（active/inactive 严格二选一）", async () => {
+    await exportPointsSummaryXlsx({ status: "active" });
     expect(httpCalls[0].url).toBe("/admin/reports/points-summary.xlsx");
-    expect(httpCalls[0].params).toBeUndefined();
+    expect(httpCalls[0].params).toEqual({ status: "active" });
+  });
+
+  it("全员积分明细导出（11.5 v4.7 新增端点）：status 必传 + 月份选传", async () => {
+    await exportPointRecordsAllXlsx({ status: "inactive", month: "2026-12" });
+    expect(httpCalls[0].url).toBe("/admin/reports/point-records-all.xlsx");
+    expect(httpCalls[0].params).toEqual({ status: "inactive", month: "2026-12" });
+  });
+
+  it("全员积分明细导出：不选月份时不带 month 参数", async () => {
+    await exportPointRecordsAllXlsx({ status: "active", month: undefined });
+    expect(httpCalls[0].params).toEqual({ status: "active" });
   });
 
   it("兑换记录表导出（11.7）：GET orders.xlsx 筛选清洗后透传", async () => {
     await exportOrdersXlsx({ employeeId: "", status: "approved" }); // 空 employeeId 应被过滤
     expect(httpCalls[0].url).toBe("/admin/orders.xlsx");
     expect(httpCalls[0].params).toEqual({ status: "approved" });
+  });
+
+  it("兑换记录表导出（11.7 v4.7）：选下单月份时携带 month", async () => {
+    await exportOrdersXlsx({ month: "2026-11" });
+    expect(httpCalls[0].params).toEqual({ month: "2026-11" });
   });
 
   it("任务审核记录表导出（11.8）：GET task-records.xlsx", async () => {

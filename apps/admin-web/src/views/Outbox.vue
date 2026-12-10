@@ -14,7 +14,7 @@ import type { Employee } from "../api/employee/types";
 import { formatTimeText, cleanWecomFailReason } from "../utils/format";
 import { apiErrorMsg } from "../utils/error";
 
-/** 消息类型中文（与后端 schema chk_outbox_type 枚举一致；v4.4 广播 gift_published/task_published/order_approved） */
+/** 消息类型中文（与后端 schema chk_outbox_type 枚举一致；广播类：v4.4 gift_published/task_published/order_approved、v4.6 gift_stock_adjusted） */
 const TYPE_TEXT: Record<string, string> = {
   point_changed: "积分变动",
   order_status: "订单状态",
@@ -25,7 +25,8 @@ const TYPE_TEXT: Record<string, string> = {
   application_review: "积分申请",
   vote_invitation: "投票邀请",
   rule_update: "规则更新",
-  order_approved: "兑换动态"
+  order_approved: "兑换动态",
+  gift_stock_adjusted: "礼品库存变动"
 };
 
 /** 状态中文与语义色（sent 绿 / failed 红 / pending 灰 / processing 橙） */
