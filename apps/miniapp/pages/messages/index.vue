@@ -35,6 +35,7 @@ const TYPE_META: Record<string, { label: string; icon: string; tile: string }> =
   task_review: { label: '任务审核', icon: 'clipboard', tile: 'amber' },
   task_published: { label: '任务发布', icon: 'clipboard', tile: 'amber' },
   order_approved: { label: '礼品动态', icon: 'gift', tile: 'green' },
+  gift_stock_adjusted: { label: '礼品动态', icon: 'shopping-bag', tile: 'blue' },
   application_review: { label: '积分申请', icon: 'file-text', tile: 'purple' },
   appeal_result: { label: '申诉结果', icon: 'shield', tile: 'green' },
   vote_invitation: { label: '投票', icon: 'check-square', tile: 'purple' },
@@ -94,12 +95,12 @@ async function openMessage(item: Message) {
       }
     }
   }
-  // v4.4 全员广播深链：任务发布→任务大厅，礼品上架/兑换动态→积分商城（switchTab 不能带参，列表页自取数据）
+  // v4.4/v4.6 全员广播深链：任务发布→任务大厅，礼品上架/兑换动态/礼品库存变动→积分商城（switchTab 不能带参，列表页自取数据）
   if (item.type === 'task_published') {
     uni.switchTab({ url: '/pages/tasks/index' })
     return
   }
-  if (item.type === 'gift_published' || item.type === 'order_approved') {
+  if (item.type === 'gift_published' || item.type === 'order_approved' || item.type === 'gift_stock_adjusted') {
     uni.switchTab({ url: '/pages/mall/index' })
     return
   }

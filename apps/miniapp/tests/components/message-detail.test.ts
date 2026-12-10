@@ -116,4 +116,19 @@ describe("消息详情申诉入口（PRD 4.8 / 后端反馈清单 #3）", () => 
     expect(order.findAll(".button").map((b) => b.text())).toContain("去商城");
     expect(stub.navigations[0]).toBe("/pages/mall/index");
   });
+
+  it("礼品库存变动广播详情（v4.6）：角标礼品动态、无申诉入口、给「去商城」按钮跳积分商城", async () => {
+    const stock = await mountDetail({ id: "33", type: "gift_stock_adjusted", title: "礼品库存变动", summary: "礼品：保温杯；补货 +10；剩余库存 25 件", giftId: "5", createdAt: "2026-12-10 09:00:00" });
+
+    // 角标不落「积分变动」兜底，与列表页归组一致
+    expect(stock.text()).toContain("礼品动态");
+    expect(stock.text()).not.toContain("积分变动");
+    expect(stock.text()).not.toContain("发起申诉");
+    const buttons = stock.findAll(".button").map((b) => b.text());
+    expect(buttons).toContain("去商城");
+    expect(buttons).not.toContain("查看任务");
+    await stock.findAll(".button").find((b) => b.text() === "去商城")!.trigger("tap");
+    await flushPromises();
+    expect(stub.navigations[0]).toBe("/pages/mall/index");
+  });
 });

@@ -110,20 +110,24 @@ describe("通知中心（契约 10.1~10.3 / 附录 E / PRD 4.8）", () => {
     expect(stub.navigations[0]).toContain("ruleId=5");
   });
 
-  it("全员广播（v4.4）：任务发布/礼品动态标签渲染，点击深链 switchTab", async () => {
+  it("全员广播（v4.4/v4.6）：任务发布/礼品动态标签渲染，点击深链 switchTab；库存变动归礼品动态组", async () => {
     vi.mocked(fetchMessages).mockResolvedValue({
       data: [
         { id: 21, type: "task_published", title: "新任务发布", summary: "任务：月度之星；奖励 50 积分", isRead: true, createdAt: "2026-12-08 09:00:00" },
         { id: 22, type: "gift_published", title: "新礼品上架", summary: "礼品：保温杯；兑换价 200 积分", isRead: true, createdAt: "2026-12-08 09:01:00" },
-        { id: 23, type: "order_approved", title: "兑换动态", summary: "张三 兑换了礼品：保温杯；消耗 200 积分", isRead: true, createdAt: "2026-12-08 09:02:00" }
+        { id: 23, type: "order_approved", title: "兑换动态", summary: "张三 兑换了礼品：保温杯；消耗 200 积分", isRead: true, createdAt: "2026-12-08 09:02:00" },
+        { id: 24, type: "gift_stock_adjusted", title: "礼品库存变动", summary: "礼品：保温杯；补货 +10；剩余库存 25 件", isRead: true, createdAt: "2026-12-10 09:00:00" }
       ],
-      meta: { total: 3, page: 1, pageSize: 20 }
+      meta: { total: 4, page: 1, pageSize: 20 }
     } as never);
     const wrapper = await mountMessages();
 
     const text = wrapper.text();
     expect(text).toContain("任务发布");
     expect(text).toContain("礼品动态");
+    // v4.6 第 4 类广播不落「其他」兜底（角标标签为映射后的礼品动态）
+    const stockTag = wrapper.findAll(".msg").find((m) => m.text().includes("礼品库存变动"))!.find(".msg-tag");
+    expect(stockTag.text()).toBe("礼品动态");
 
     await wrapper.findAll(".msg").find((m) => m.text().includes("新任务发布"))!.trigger("tap");
     await flushPromises();
@@ -132,6 +136,11 @@ describe("通知中心（契约 10.1~10.3 / 附录 E / PRD 4.8）", () => {
     await wrapper.findAll(".msg").find((m) => m.text().includes("新礼品上架"))!.trigger("tap");
     await flushPromises();
     expect(stub.navigations[1]).toBe("/pages/mall/index");
+
+    // v4.6 礼品库存变动点击同样跳积分商城
+    await wrapper.findAll(".msg").find((m) => m.text().includes("礼品库存变动"))!.trigger("tap");
+    await flushPromises();
+    expect(stub.navigations[2]).toBe("/pages/mall/index");
   });
 
   it("上拉加载第二页：追加且到总数后 footer 显示已全部", async () => {
