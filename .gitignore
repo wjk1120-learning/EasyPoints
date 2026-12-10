@@ -7,13 +7,4 @@ coverage/
 unpackage/
 .hbuilderx/
 apps/Easy-Points/
-docs/admin-web-color-scheme.md
-docs/易积分（投票）.md
-docs/admin-web-18天开发计划.xlsx
-docs/admin-web-api-requirements.md
-docs/Easy-Points-API.md
-docs/admin-web-backend-feedback.md
-docs/wecom-push-reliability-plan.md
-docs/阿里云上云手把手教程.md
-apps/miniapp/.env.production
-docs/阿里云正式机部署教程.md
+docs/*
